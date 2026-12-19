@@ -111,6 +111,18 @@ const CARD_DEFS = {
 
 const CARD_IDS = Object.keys(CARD_DEFS);
 
+// Fixed starter deck: composition is never rolled. Only the draw order is shuffled.
+const HAND_SIZE = 5;
+const STARTER_DECK_RECIPE = [
+  { defId: 'blade', tier: 1, count: 2 },
+  { defId: 'iron', tier: 1, count: 2 },
+  { defId: 'gale', tier: 1, count: 1 },
+  { defId: 'vital', tier: 1, count: 1 },
+  { defId: 'keen', tier: 1, count: 1 },
+  { defId: 'flame', tier: 1, count: 1 },
+  { defId: 'aegis', tier: 1, count: 1 }
+];
+
 
 const RELIC_DEFS = [
 

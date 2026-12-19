@@ -174,6 +174,11 @@ let particles = [], floaters = [], slashArcs = [];
 let impactBursts = [], auraRings = [], windStreaks = [], afterimages = [], speedLines = [], dustPuffs = [];
 
 let hitShake = 0, hitStop = 0, heroLunge = 0, heroHurt = 0, heroDodge = 0, heroCritPose = 0;
+let heroAttack = { t: 999, dur: 0.58, hitAt: 0.30, crit: false };
+let pendingHits = [];
+const ENEMY_ATTACK_DUR = 0.66;
+const ENEMY_ATTACK_HIT_AT = 0.34;
+const DEATH_DUR = 1.05;
 
 let noirVignette = 0, impactFrame = 0, prevBiome = 0, biomeFade = 1, lastBiome = 0;
 
@@ -194,6 +199,22 @@ let deckSortMode = 'merge';
 
 function makeCard(defId, tier = 1) { return { uid: 'c' + (uidCounter++), defId, tier }; }
 
+function buildStarterDeck() {
+  // Fixed recipe from data.js. Randomness starts only when this deck is shuffled.
+  return STARTER_DECK_RECIPE.flatMap(item =>
+    Array.from({ length: item.count }, () => makeCard(item.defId, item.tier))
+  );
+}
+
+function starterDeckText() {
+  const t = T();
+  const total = STARTER_DECK_RECIPE.reduce((sum, item) => sum + item.count, 0);
+  const list = STARTER_DECK_RECIPE
+    .map(item => `${t.cards[item.defId].name} ${starsText(item.tier)}×${item.count}`)
+    .join(' · ');
+  return t.starterDeck(total, list);
+}
+
 function starsText(tier) { return '★'.repeat(tier); }
 
 function hasRelic(id) { return state && state.relics.some(r => r.id === id); }
@@ -213,6 +234,87 @@ function shuffle(arr) {
 }
 
 
+
+/* ================= RIGGED MOTION CORE =================
+   One illustration is split into overlapping head/torso/hips/legs bands.
+   Each band gets its own lag, bend and squash, so locomotion and attacks
+   read as articulated keyframes instead of a whole-image slide. */
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const easeOutCubic = v => 1 - Math.pow(1 - clamp01(v), 3);
+const easeInCubic = v => Math.pow(clamp01(v), 3);
+const easeInOut = v => { v = clamp01(v); return v * v * (3 - 2 * v); };
+
+function scheduleHit(delay, fn) {
+  pendingHits.push({ delay, fn });
+}
+
+function updatePendingHits(dt) {
+  for (let i = pendingHits.length - 1; i >= 0; i--) {
+    pendingHits[i].delay -= dt;
+    if (pendingHits[i].delay <= 0) {
+      const hit = pendingHits.splice(i, 1)[0];
+      hit.fn();
+    }
+  }
+}
+
+function startHeroAttack(onHit, opts = {}) {
+  heroAttack = { t: 0, dur: opts.dur || 0.58, hitAt: opts.hitAt || 0.30, crit: !!opts.crit };
+  heroLunge = 1;
+  const pos = getHeroPos();
+  spawnDustPuffs(pos.x - 8, pos.y, 3);
+  if (onHit) scheduleHit(heroAttack.hitAt, onHit);
+}
+
+function heroAttackPhase() {
+  const t = heroAttack.t;
+  if (t >= heroAttack.dur) return { name: 'idle', p: 0 };
+  if (t < 0.18) return { name: 'windup', p: t / 0.18 };
+  if (t < heroAttack.hitAt) return { name: 'strike', p: (t - 0.18) / Math.max(0.01, heroAttack.hitAt - 0.18) };
+  if (t < 0.42) return { name: 'follow', p: (t - heroAttack.hitAt) / 0.12 };
+  return { name: 'recover', p: (t - 0.42) / Math.max(0.01, heroAttack.dur - 0.42) };
+}
+
+function heroAttackOffset() {
+  const ph = heroAttackPhase();
+  if (ph.name === 'windup') return { x: -12 * easeOutCubic(ph.p), y: 5 * easeOutCubic(ph.p) };
+  if (ph.name === 'strike') return { x: -12 + 52 * easeOutCubic(ph.p), y: 5 - 11 * Math.sin(ph.p * Math.PI) };
+  if (ph.name === 'follow') return { x: 40 - 10 * easeInOut(ph.p), y: -3 + 3 * ph.p };
+  if (ph.name === 'recover') return { x: 30 * (1 - easeInOut(ph.p)), y: 0 };
+  return { x: 0, y: 0 };
+}
+
+function drawRiggedSprite(ctx, img, cx, baseY, w, h, pose = {}) {
+  const iw = img.naturalWidth || img.width || 300;
+  const ih = img.naturalHeight || img.height || 300;
+  const sx = pose.sx || 1, sy = pose.sy || 1;
+  const W = w * sx, H = h * sy;
+  const bend = pose.bend || 0;          // head/torso lag, in sprite-width units
+  const twist = pose.twist || 0;        // upper-body rotation
+  const sway = pose.sway || 0;          // gait band sway
+  const gait = pose.gait || 0;
+  const drop = pose.drop || 0;          // death band separation
+  const bands = [
+    { top: 0.72, bottom: 1.00, lag: 0.00, rot: 0.25 },  // legs / base
+    { top: 0.50, bottom: 0.80, lag: 0.35, rot: 0.55 },  // hips
+    { top: 0.26, bottom: 0.58, lag: 0.72, rot: 0.85 },  // torso
+    { top: 0.00, bottom: 0.34, lag: 1.00, rot: 1.15 }   // head / crest
+  ];
+  for (const band of bands) {
+    const srcY = band.top * ih;
+    const srcH = (band.bottom - band.top) * ih;
+    const dstH = (band.bottom - band.top) * H;
+    const pivotY = baseY - (1 - band.bottom) * H + drop * band.lag * h * 0.10;
+    const offX = bend * band.lag * w + Math.sin(gait + band.lag * 2.1) * sway * w;
+    const rot = twist * band.rot + Math.sin(gait + band.lag * 1.7) * sway * 0.55;
+    ctx.save();
+    ctx.translate(cx + offX, pivotY);
+    ctx.rotate(rot);
+    ctx.drawImage(img, 0, srcY, iw, srcH, -W / 2, -dstH, W, dstH);
+    ctx.restore();
+  }
+}
+
 function newRun() {
 
   uidCounter = 1;
@@ -231,17 +333,7 @@ function newRun() {
 
     heroAtkTimer: 0, heroAnim: 0,
 
-    deck: [
-
-      makeCard('blade', 1), makeCard('blade', 1),
-
-      makeCard('iron', 1), makeCard('iron', 1),
-
-      makeCard('gale', 1), makeCard('vital', 1),
-
-      makeCard('keen', 1), makeCard('flame', 1), makeCard('aegis', 1)
-
-    ],
+    deck: buildStarterDeck(),
 
     drawPile: [], hand: [], discardPile: [],
 
@@ -505,6 +597,7 @@ function startBattle() {
   state.heroAtkTimer = 0; state.burnTickTimer = 0;
 
   heroLunge = 0; heroHurt = 0; heroDodge = 0; heroCritPose = 0; hitStop = 0; scrollSpeed = 72;
+  heroAttack = { t: 999, dur: 0.58, hitAt: 0.30, crit: false }; pendingHits = [];
 
 
   const hpScale = 1 + state.stageIndex * 0.08;
@@ -547,7 +640,7 @@ function startBattle() {
 
       atkTimer: Math.random() * 0.35, burn: hasRelic('ember') ? 4 : 0,
 
-      lunge: 0, hurt: 0, attackAnim: 0, deathTimer: 0, marching: false, animTime: Math.random() * 10, bobOffset: Math.random() * Math.PI * 2, dead: false
+      lunge: 0, hurt: 0, attackAnim: 0, attackT: 999, vel: 0, gaitPhase: Math.random() * Math.PI * 2, stepMark: 0, deathTimer: 0, marching: false, animTime: Math.random() * 10, bobOffset: Math.random() * Math.PI * 2, dead: false
 
     };
 
@@ -558,7 +651,7 @@ function startBattle() {
 
   state.hand = []; state.discardPile = [];
 
-  drawCards(5);
+  drawCards(HAND_SIZE);
 
 
   const tag = enc.type === 'elite' ? ` [${T().tags.elite}]` : enc.type === 'boss' ? ` [${T().tags.boss}]` : '';
@@ -596,7 +689,7 @@ function drawCards(count) {
 
   for (let i = 0; i < count; i++) {
 
-    if (state.hand.length >= 5) break;
+    if (state.hand.length >= HAND_SIZE) break;
 
     if (state.drawPile.length === 0) {
 
@@ -637,9 +730,12 @@ function renderHand() {
 
   });
 
-  document.getElementById('draw-count').textContent = `${T().deck} ${state.drawPile.length}`;
-
-  document.getElementById('discard-count').textContent = `${T().discard} ${state.discardPile.length}`;
+  const t = T();
+  document.getElementById('draw-count').textContent = `${t.drawPile} ${state.drawPile.length}`;
+  document.getElementById('hand-count').textContent = `${t.hand} ${state.hand.length}`;
+  document.getElementById('discard-count').textContent = `${t.discard} ${state.discardPile.length}`;
+  document.getElementById('deck-flow').textContent =
+    t.deckFlow(state.deck.length, state.drawPile.length, state.hand.length, state.discardPile.length);
 
 }
 
@@ -720,30 +816,29 @@ function playHandCard(idx) {
 
 
   if (td.dmgMult && getAliveEnemies().length > 0) {
-
     const hits = td.hits || 1;
-
-    for (let h = 0; h < hits; h++) {
-
-      const targets = td.aoe ? getAliveEnemies() : [getAliveEnemies()[0]].filter(Boolean);
-
-      targets.forEach(e => {
-
-        const isCrit = td.forceCrit || (Math.random() * 100 < Math.min(100, state.stats.crit));
-
-        const raw = state.stats.atk * td.dmgMult * (isCrit ? (1.75 + state.critDmgBonus) : 1.0);
-
-        dealDamageToEnemy(e, Math.max(1, Math.round(raw - (td.pierce ? e.def * 0.35 : e.def))), isCrit, td.burn || 0, td.drainRatio || 0, td.aoe);
-
-      });
-
-    }
-
-    heroLunge = 1.0;
-
+    startHeroAttack(() => {
+      for (let h = 0; h < hits; h++) {
+        const applyHit = () => {
+          const targets = td.aoe ? getAliveEnemies() : [getAliveEnemies()[0]].filter(Boolean);
+          targets.forEach(e => {
+            const isCrit = td.forceCrit || (Math.random() * 100 < Math.min(100, state.stats.crit));
+            const raw = state.stats.atk * td.dmgMult * (isCrit ? (1.75 + state.critDmgBonus) : 1.0);
+            dealDamageToEnemy(e, Math.max(1, Math.round(raw - (td.pierce ? e.def * 0.35 : e.def))), isCrit, td.burn || 0, td.drainRatio || 0, td.aoe);
+          });
+          renderBattleStats(); checkBattleEnd();
+        };
+        if (h === 0) applyHit(); else scheduleHit(h * 0.13, applyHit);
+      }
+    }, { crit: !!td.forceCrit });
   }
 
-  if (td.shockwave) getAliveEnemies().forEach(e => dealDamageToEnemy(e, td.shockwave, false, 0, 0, true));
+  if (td.shockwave) {
+    startHeroAttack(() => {
+      getAliveEnemies().forEach(e => dealDamageToEnemy(e, td.shockwave, false, 0, 0, true));
+      renderBattleStats(); checkBattleEnd();
+    });
+  }
 
 
   applyStatBoost(td.stat);
@@ -798,7 +893,6 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
 
     heroCritPose = 1.0;
 
-    heroLunge = 1.25;
 
     hitStop = 0.07;
 
@@ -860,7 +954,7 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
 
   if (enemy.hp <= 0) {
 
-    enemy.dead = true; enemy.deathTimer = 0.72;
+    enemy.dead = true; enemy.deathTimer = DEATH_DUR;
 
     if (!enemy.rewardClaimed) {
       enemy.rewardClaimed = true;
@@ -895,10 +989,18 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
 
 
 function enemyAttackHero(enemy) {
+  if (enemy.dead || !state.battleActive || (enemy.attackT || 999) < ENEMY_ATTACK_DUR) return;
+  enemy.attackT = 0;
+  enemy.attackAnim = 1.0;
+  enemy.lunge = 0;
+  scheduleHit(ENEMY_ATTACK_HIT_AT, () => resolveEnemyAttack(enemy));
+}
+
+function resolveEnemyAttack(enemy) {
 
   if (enemy.dead || !state.battleActive) return;
 
-  enemy.lunge = 1.0; enemy.attackAnim = 1.0;
+  enemy.lunge = 1.0;
 
   const hpPos = getHeroPos();
 
@@ -1088,6 +1190,8 @@ function battleLoop(ts) {
 
     if (state.battleActive && !state.waveCleared) {
 
+      updatePendingHits(dt);
+
       const prevFloor = Math.floor(state.ki);
 
       state.ki = Math.min(state.maxKi, state.ki + state.kiRegen * (hasRelic('lantern') ? 1.22 : 1.0) * dt);
@@ -1112,15 +1216,15 @@ function battleLoop(ts) {
 
           const isCrit = Math.random() * 100 < Math.min(100, state.stats.crit);
 
-          heroLunge = 0.9;
-
           const rawAtk = state.stats.atk * (pierce ? 1.4 : 1.0) * (isCrit ? (1.75 + state.critDmgBonus) : 1.0);
 
           const finalDmg = Math.max(1, Math.round(rawAtk - (pierce ? 0 : target.def)));
 
-          dealDamageToEnemy(target, finalDmg, isCrit, 0, 0, pierce);
-
-          renderBattleStats(); checkBattleEnd();
+          startHeroAttack(() => {
+            const liveTarget = !target.dead ? target : getAliveEnemies()[0];
+            if (liveTarget) dealDamageToEnemy(liveTarget, finalDmg, isCrit, 0, 0, pierce);
+            renderBattleStats(); checkBattleEnd();
+          }, { crit: isCrit });
 
         }
 
@@ -1137,12 +1241,34 @@ function battleLoop(ts) {
 
         const tx = Math.min(bW - 56, heroAnchorX + dynamicOffset);
 
-        e.marching = Math.abs(e.xPos - tx) > 1;
-        if (e.xPos > tx + 1) { e.xPos = Math.max(tx, e.xPos - e.marchSpeed * dt); anyMarching = true; }
-
-        else if (e.xPos < tx - 1) { e.xPos = Math.min(tx, e.xPos + e.marchSpeed * 0.6 * dt); }
-
-        else { e.atkTimer += e.aspd * dt; if (e.atkTimer >= 1.0) { e.atkTimer -= 1.0; enemyAttackHero(e); } }
+        const dist = tx - e.xPos;
+        const attacking = (e.attackT || 999) < ENEMY_ATTACK_DUR;
+        // Ease in/out instead of sliding at one constant speed.
+        const desiredVel = attacking || Math.abs(dist) <= 1 ? 0
+          : Math.sign(dist) * Math.min(e.marchSpeed, Math.max(34, Math.abs(dist) * 3.2));
+        const accel = desiredVel === 0 ? 620 : 430;
+        e.vel = (e.vel || 0) + Math.max(-accel * dt, Math.min(accel * dt, desiredVel - (e.vel || 0)));
+        const prevX = e.xPos;
+        e.xPos += e.vel * dt;
+        if ((dist < 0 && e.xPos < tx) || (dist > 0 && e.xPos > tx)) { e.xPos = tx; e.vel = 0; }
+        const moved = Math.abs(e.xPos - prevX);
+        e.marching = moved > 0.08 || Math.abs(e.vel) > 12;
+        if (e.marching) {
+          anyMarching = true;
+          e.gaitPhase = (e.gaitPhase || 0) + moved / Math.max(18, 30 * (e.size || 1)) * Math.PI;
+          const step = Math.floor(e.gaitPhase / Math.PI);
+          if (step !== e.stepMark) {
+            e.stepMark = step;
+            if (e.motion !== 'hover' && e.motion !== 'float') {
+              const ep = getEnemyPos(e);
+              spawnDustPuffs(ep.x + (step % 2 ? 8 : -8), ep.y, 1);
+            }
+          }
+        }
+        if (!e.marching && Math.abs(dist) <= 2 && !attacking) {
+          e.atkTimer += e.aspd * dt;
+          if (e.atkTimer >= 1.0) { e.atkTimer -= 1.0; enemyAttackHero(e); }
+        }
 
       });
 
@@ -1177,7 +1303,7 @@ function battleLoop(ts) {
 
             spawnFloater(ep.x, ep.y - 36 * e.size, `${bd}`, '#ff944d', 14);
 
-            if (e.hp <= 0) { e.dead = true; e.deathTimer = 0.72; if (!e.rewardClaimed) { e.rewardClaimed = true; state.stones += e.reward || 0; } AudioEngine.playEnemyDefeat(); spawnBurst(ep.x, ep.y - 20, '#ff944d', 16); }
+            if (e.hp <= 0) { e.dead = true; e.deathTimer = DEATH_DUR; if (!e.rewardClaimed) { e.rewardClaimed = true; state.stones += e.reward || 0; } AudioEngine.playEnemyDefeat(); spawnBurst(ep.x, ep.y - 20, '#ff944d', 16); }
 
           }
 
@@ -1194,7 +1320,8 @@ function battleLoop(ts) {
 
     worldScroll += (state.waveCleared ? 145 : scrollSpeed) * rawDt * battleSpeed;
 
-    heroLunge = Math.max(0, heroLunge - rawDt * 4.8);
+    heroAttack.t += rawDt * battleSpeed;
+    heroLunge = heroAttack.t < heroAttack.dur ? 1 - heroAttack.t / heroAttack.dur : 0;
 
     heroHurt = Math.max(0, heroHurt - rawDt * 4.2);
 
@@ -1215,7 +1342,8 @@ function battleLoop(ts) {
       e.lunge = Math.max(0, e.lunge - rawDt * 4.8);
 
       e.hurt = Math.max(0, e.hurt - rawDt * 4.2);
-      e.attackAnim = Math.max(0, (e.attackAnim || 0) - rawDt * 3.4);
+      e.attackT = Math.min(999, (e.attackT || 999) + rawDt * battleSpeed);
+      e.attackAnim = e.attackT < ENEMY_ATTACK_DUR ? 1 - e.attackT / ENEMY_ATTACK_DUR : 0;
       if (e.dead) e.deathTimer = Math.max(0, (e.deathTimer || 0) - rawDt);
       e.animTime = (e.animTime || 0) + rawDt * (e.marching ? 1.55 : 1.0);
 
@@ -1264,11 +1392,20 @@ function resizeBattleCanvas() {
 }
 
 
-function getHeroPos() { return { x: bW * 0.36 + heroLunge * 22 - heroDodge * 24, y: bH * 0.885 }; }
+function getHeroPos() {
+  const off = heroAttackOffset();
+  return { x: bW * 0.36 + off.x - heroDodge * 24, y: bH * 0.885 + off.y };
+}
 
 function getEnemyPos(e) {
 
-  const rawX = (typeof e.xPos === 'number' ? e.xPos : bW * 0.52) + Math.min(14, e.knockback || 0) - e.lunge * 20;
+  const atkT = e.attackT || 999;
+  let atkOff = 0;
+  if (atkT < 0.22) atkOff = 16 * easeOutCubic(atkT / 0.22);                    // windup: pull back
+  else if (atkT < ENEMY_ATTACK_HIT_AT) atkOff = 16 - 58 * easeOutCubic((atkT - 0.22) / (ENEMY_ATTACK_HIT_AT - 0.22)); // strike in
+  else if (atkT < 0.48) atkOff = -42 + 14 * easeInOut((atkT - ENEMY_ATTACK_HIT_AT) / 0.14); // follow-through
+  else if (atkT < ENEMY_ATTACK_DUR) atkOff = -28 * (1 - easeInOut((atkT - 0.48) / (ENEMY_ATTACK_DUR - 0.48))); // recover
+  const rawX = (typeof e.xPos === 'number' ? e.xPos : bW * 0.52) + Math.min(14, e.knockback || 0) + atkOff;
 
   return { x: Math.max(bW * 0.41, Math.min(bW - 36, rawX)), y: bH * 0.885 };
 
@@ -1712,29 +1849,34 @@ function drawHero(ctx, x, y, t) {
 
   const sway = Math.sin(t * 2.4) * 0.025;
 
-  // Keyframed Attack Anticipation -> Forward Lunge -> Recovery
-
-  let atkScaleX = 1, atkScaleY = 1, atkSkew = 0;
-
-  if (heroLunge > 0.78) {
-
-    // Crouch / lean-back anticipation
-
-    atkScaleX = 0.92; atkScaleY = 1.08; atkSkew = -0.14;
-
-  } else if (heroLunge > 0.22) {
-
-    // Explosive forward lunge
-
-    atkScaleX = 1.14; atkScaleY = 0.90; atkSkew = 0.18;
-
-  } else if (heroLunge > 0) {
-
-    // Snap recovery
-
-    atkScaleX = 1 + heroLunge * 0.16; atkScaleY = 1 - heroLunge * 0.1; atkSkew = heroLunge * 0.2;
-
+  // Keyframed rig pose: idle footwork -> windup crouch -> strike twist ->
+  // follow-through -> recover. Bands lag separately in drawRiggedSprite.
+  const atkPhase = heroAttackPhase();
+  const footwork = Math.sin(t * 5.6);
+  let atkScaleX = 1 + Math.abs(footwork) * 0.018;
+  let atkScaleY = 1 - Math.abs(footwork) * 0.026;
+  let atkSkew = footwork * 0.018;
+  let rigBend = Math.sin(t * 2.4) * 0.012;
+  let rigTwist = Math.sin(t * 5.6) * 0.018;
+  if (atkPhase.name === 'windup') {
+    const q = easeOutCubic(atkPhase.p);
+    atkScaleX = 1 - q * 0.10; atkScaleY = 1 + q * 0.07; atkSkew = -q * 0.16;
+    rigBend = -q * 0.13; rigTwist = -q * 0.34;
+  } else if (atkPhase.name === 'strike') {
+    const q = easeOutCubic(atkPhase.p);
+    atkScaleX = 0.90 + q * 0.30; atkScaleY = 1.07 - q * 0.20; atkSkew = -0.16 + q * 0.42;
+    rigBend = -0.13 + q * 0.34; rigTwist = -0.34 + q * 0.88;
+  } else if (atkPhase.name === 'follow') {
+    const q = easeInOut(atkPhase.p);
+    atkScaleX = 1.20 - q * 0.13; atkScaleY = 0.87 + q * 0.08; atkSkew = 0.26 - q * 0.13;
+    rigBend = 0.21 - q * 0.08; rigTwist = 0.54 - q * 0.30;
+  } else if (atkPhase.name === 'recover') {
+    const q = easeInOut(atkPhase.p);
+    atkScaleX = 1.07 - q * 0.07; atkScaleY = 0.95 + q * 0.05; atkSkew = 0.13 * (1 - q);
+    rigBend = 0.13 * (1 - q); rigTwist = 0.24 * (1 - q);
   }
+  if (heroHurt > 0) { rigBend -= heroHurt * 0.09; rigTwist -= heroHurt * 0.16; }
+  if (heroDodge > 0) { rigBend -= heroDodge * 0.10; rigTwist -= heroDodge * 0.18; }
 
   const dodgeSkew = -heroDodge * 0.26;
 
@@ -1816,7 +1958,8 @@ function drawHero(ctx, x, y, t) {
 
   ctx.fillStyle = shGrad;
 
-  ctx.beginPath(); ctx.ellipse(x, y + 2, drawH * 0.34, drawH * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+  const shadowScale = atkPhase.name === 'strike' ? 0.78 : atkPhase.name === 'windup' ? 1.12 : 1;
+  ctx.beginPath(); ctx.ellipse(x, y + 2, drawH * 0.34 * shadowScale, drawH * 0.08 * shadowScale, 0, 0, Math.PI * 2); ctx.fill();
 
   ctx.restore();
 
@@ -1830,47 +1973,47 @@ function drawHero(ctx, x, y, t) {
     const drawW = drawH * ratio;
 
     ctx.save();
-
-    ctx.translate(x, y + 3);
-
-    ctx.rotate(tilt);
-
-    ctx.transform(1, 0, skewX, 1, 0, 0);
-
-    ctx.scale(stretchX, stretchY);
-
     if (state && state.shield > 0) {
-
       ctx.strokeStyle = 'rgba(235,212,92,0.72)'; ctx.lineWidth = 2;
-
-      ctx.beginPath(); ctx.ellipse(0, -drawH * 0.48, drawW * 0.46, drawH * 0.52, 0, 0, Math.PI * 2); ctx.stroke();
-
+      ctx.beginPath(); ctx.ellipse(x, y + 3 - drawH * 0.48, drawW * 0.46, drawH * 0.52, 0, 0, Math.PI * 2); ctx.stroke();
     }
-
-    // Subtle ambient biome rim-light glow behind guardian
-
     const biome = state ? (state.stageIndex <= 2 ? 0 : state.stageIndex <= 5 ? 1 : 2) : 0;
-
     ctx.shadowColor = biome === 0 ? 'rgba(130,245,200,0.28)' : biome === 1 ? 'rgba(255,198,110,0.34)' : 'rgba(220,175,255,0.28)';
-
     ctx.shadowBlur = 10;
-
-    ctx.drawImage(img, -drawW * 0.46, -drawH, drawW, drawH);
-
-    if (heroHurt > 0.2 && SIL.heroHurt) {
-
-      ctx.globalAlpha = Math.min(0.7, heroHurt * 0.75);
-
-      ctx.drawImage(SIL.heroHurt, -drawW * 0.46, -drawH, drawW, drawH);
-
-    } else if (heroCritPose > 0.35 && SIL.heroWhite) {
-
-      ctx.globalAlpha = (heroCritPose - 0.35) * 0.35;
-
-      ctx.drawImage(SIL.heroWhite, -drawW * 0.46, -drawH, drawW, drawH);
-
+    const heroPose = {
+      sx: stretchX, sy: stretchY, bend: rigBend + skewX * 0.22,
+      twist: tilt + rigTwist, sway: atkPhase.name === 'idle' ? 0.020 : 0.008,
+      gait: t * 5.6
+    };
+    if (atkPhase.name === 'strike' || atkPhase.name === 'follow') {
+      const trailP = atkPhase.name === 'strike' ? atkPhase.p : 1 - atkPhase.p * 0.55;
+      ctx.save();
+      for (let i = 2; i >= 1; i--) {
+        ctx.globalAlpha = 0.10 + trailP * 0.10;
+        drawRiggedSprite(ctx, SIL.heroDodge || img, x - drawW * 0.46 + drawW / 2 - i * 20 * trailP, y + 3, drawW, drawH, heroPose);
+      }
+      ctx.globalAlpha = 0.35 + trailP * 0.55;
+      ctx.strokeStyle = heroAttack.crit ? '#ffe07d' : '#8ef2cb';
+      ctx.lineWidth = 5 + trailP * 5; ctx.lineCap = 'round';
+      ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.arc(x + drawH * 0.34, y - drawH * 0.52, drawH * (0.34 + trailP * 0.22), -1.15 + trailP * 0.25, 0.72 + trailP * 0.35);
+      ctx.stroke();
+      ctx.globalAlpha *= 0.55; ctx.lineWidth *= 0.45;
+      ctx.beginPath();
+      ctx.arc(x + drawH * 0.30, y - drawH * 0.50, drawH * (0.27 + trailP * 0.18), -0.95 + trailP * 0.25, 0.55 + trailP * 0.35);
+      ctx.stroke();
+      ctx.restore();
     }
-
+    drawRiggedSprite(ctx, img, x - drawW * 0.46 + drawW / 2, y + 3, drawW, drawH, heroPose);
+    ctx.shadowBlur = 0;
+    if (heroHurt > 0.2 && SIL.heroHurt) {
+      ctx.globalAlpha = Math.min(0.7, heroHurt * 0.75);
+      drawRiggedSprite(ctx, SIL.heroHurt, x - drawW * 0.46 + drawW / 2, y + 3, drawW, drawH, heroPose);
+    } else if (heroCritPose > 0.35 && SIL.heroWhite) {
+      ctx.globalAlpha = (heroCritPose - 0.35) * 0.35;
+      drawRiggedSprite(ctx, SIL.heroWhite, x - drawW * 0.46 + drawW / 2, y + 3, drawW, drawH, heroPose);
+    }
     ctx.restore();
 
   } else {
@@ -1946,8 +2089,15 @@ function drawEnemy(ctx, e, x, y, t) {
     // Per-mob motion: march/idle cycle by motion family + attack anticipation/strike/recover
     let offY = 0, rot = 0, sx = 1, sy = 1, skew = 0, offX = 0;
     const at = e.animTime || t, ph = e.bobOffset || 0, march = e.marching ? 1 : 0.45;
-    const atk = e.attackAnim || 0; // 1 -> 0 : windup (>0.72), strike (0.72..0.38), recover (<0.38)
-    const strike = atk > 0.72 ? -(1 - atk) * 0.55 : atk > 0.38 ? (0.72 - atk) * 2.4 : atk * 1.1;
+    const gait = e.gaitPhase || 0;
+    // Attack keyframes are time-based and damage lands at ENEMY_ATTACK_HIT_AT:
+    // windup (pull back/up) -> strike (fast in) -> follow -> recover.
+    const atkT = e.attackT || 999;
+    let strike = 0, windup = 0;
+    if (atkT < 0.22) { windup = easeOutCubic(atkT / 0.22); strike = -0.55 * windup; }
+    else if (atkT < ENEMY_ATTACK_HIT_AT) strike = -0.55 + 1.55 * easeOutCubic((atkT - 0.22) / (ENEMY_ATTACK_HIT_AT - 0.22));
+    else if (atkT < 0.48) strike = 1.0 - 0.35 * easeInOut((atkT - ENEMY_ATTACK_HIT_AT) / 0.14);
+    else if (atkT < ENEMY_ATTACK_DUR) strike = 0.65 * (1 - easeInOut((atkT - 0.48) / (ENEMY_ATTACK_DUR - 0.48)));
     if (e.motion === 'hover') {
       offY = -20 + Math.sin(at * 6.2 + ph) * 7 * march;
       rot = Math.cos(at * 3.1 + ph) * 0.07 - strike * 0.30;
@@ -1963,35 +2113,37 @@ function drawEnemy(ctx, e, x, y, t) {
       skew = Math.sin(at * 5.2 + ph) * 0.14 * march - strike * 0.18;
       sx = 1 + strike * 0.16; sy = 1 - strike * 0.08; offX = -strike * 30;
     } else if (e.motion === 'hop') {
-      const hop = Math.abs(Math.sin(at * (e.marching ? 6.4 : 3.2) + ph));
+      const hop = Math.abs(Math.sin(e.marching ? gait : at * 3.2 + ph));
       offY = -hop * (e.marching ? 13 : 6);
       sy = 1 - (1 - hop) * 0.13 + strike * 0.06; sx = 1 + (1 - hop) * 0.10;
-      rot = Math.sin(at * 6.4 + ph) * 0.05 - strike * 0.22; offX = -strike * 24;
+      rot = Math.sin(e.marching ? gait : at * 3.2 + ph) * 0.07 - strike * 0.22; offX = -strike * 24;
     } else if (e.motion === 'stomp') {
-      const stride = Math.sin(at * (e.marching ? 3.4 : 1.8) + ph);
+      const stride = Math.sin(e.marching ? gait : at * 1.8 + ph);
       offY = -Math.abs(stride) * 4 * march;
       rot = stride * 0.035 * march - strike * 0.16;
-      sy = 1 + Math.sin(at * 3.4 + ph) * 0.025 + strike * 0.05; sx = 1 - strike * 0.03;
+      sy = 1 + Math.sin(e.marching ? gait * 2 : at * 1.8 + ph) * 0.035 + strike * 0.05; sx = 1 - strike * 0.03;
       offX = -strike * 18;
     } else if (e.motion === 'charge') {
-      const hop = Math.abs(Math.sin(at * (e.marching ? 7.2 : 4.0) + ph));
+      const hop = Math.abs(Math.sin(e.marching ? gait : at * 4.0 + ph));
       offY = -hop * 7 * march;
-      rot = Math.sin(at * 7.2 + ph) * 0.07 * march - strike * 0.30;
+      rot = Math.sin(e.marching ? gait : at * 4.0 + ph) * 0.09 * march - strike * 0.30;
       skew = -strike * 0.22; sx = 1 + strike * 0.13; sy = 1 - strike * 0.09;
       offX = -strike * 34;
     } else { // stalk
-      const stride = Math.sin(at * (e.marching ? 5.4 : 2.6) + ph);
+      const stride = Math.sin(e.marching ? gait : at * 2.6 + ph);
       offY = -Math.abs(stride) * 5 * march;
       rot = stride * 0.045 * march - strike * 0.24;
-      sx = 1 + strike * 0.11; sy = 1 - strike * 0.07 + Math.sin(at * 5.4 + ph) * 0.02;
+      sx = 1 + strike * 0.11; sy = 1 - strike * 0.07 + Math.sin(e.marching ? gait * 2 : at * 2.6 + ph) * 0.03;
       offX = -strike * 28;
     }
+    if (windup > 0) { offY -= windup * (isHover ? 10 : 5); sx *= 1 - windup * 0.07; sy *= 1 + windup * 0.09; }
+    if (e.hurt > 0) { offX += e.hurt * 13; rot += e.hurt * 0.10; }
     // Death: sink, tilt, shrink and fade over deathTimer
     let deathAlpha = 1;
     if (e.dead) {
-      const dp = 1 - Math.max(0, e.deathTimer || 0) / 0.72;
-      deathAlpha = Math.max(0, 1 - dp * 1.15);
-      offY += dp * 16; rot += dp * 0.55; sx *= 1 - dp * 0.18; sy *= 1 - dp * 0.30;
+      const dp = 1 - Math.max(0, e.deathTimer || 0) / DEATH_DUR;
+      deathAlpha = Math.max(0, 1 - Math.max(0, dp - 0.35) * 1.55);
+      offY += dp * dp * 22; rot += dp * 0.72; sx *= 1 - dp * 0.12; sy *= 1 - dp * 0.42;
     }
 
     // Crisp hit squash-and-stretch + recoil tilt
@@ -2003,7 +2155,8 @@ function drawEnemy(ctx, e, x, y, t) {
 
     ctx.save();
 
-    const shW = drawW * (isHover ? 0.28 : 0.36);
+    const airLift = Math.max(0, -offY) / Math.max(1, baseH);
+    const shW = drawW * (isHover ? 0.28 : 0.36) * Math.max(0.62, 1 - airLift * 0.55);
 
     const bsh = ctx.createRadialGradient(x, y + 3, 2, x, y + 3, shW);
 
@@ -2018,34 +2171,56 @@ function drawEnemy(ctx, e, x, y, t) {
     ctx.restore();
 
 
-    ctx.save();
-
-    const jitter = flash ? Math.sin(t * 70 + ph) * 2.2 * e.hurt : 0;
-    ctx.translate(x + jitter + offX, y + 4 + offY);
-    ctx.globalAlpha = deathAlpha;
-
-    ctx.rotate(rot);
-
-    ctx.transform(1, 0, skew, 1, 0, 0);
-
-    ctx.scale(sx, sy);
-
-    if (e.role === 'boss') { ctx.shadowColor = 'rgba(255,112,68,0.34)'; ctx.shadowBlur = 14; }
-
-    else if (e.role === 'elite') { ctx.shadowColor = 'rgba(218,52,66,0.28)'; ctx.shadowBlur = 10; }
-
-    if (e.tint) ctx.filter = `hue-rotate(${e.tint}deg) saturate(1.15)`;
-    ctx.drawImage(img, -drawW * 0.5, -baseH, drawW, baseH);
-    ctx.filter = 'none';
-
-    if (flash && SIL[silKey]) {
-
-      ctx.globalAlpha = Math.min(0.8, e.hurt * 0.85);
-
-      ctx.drawImage(SIL[silKey], -drawW * 0.5, -baseH, drawW, baseH);
-
+    // Windup telegraph: a growing claw arc toward the hero before impact.
+    if (windup > 0 && !e.dead) {
+      ctx.save();
+      ctx.globalAlpha = 0.25 + windup * 0.55;
+      ctx.strokeStyle = '#ff5d6c'; ctx.lineWidth = 2 + windup * 2; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(x - drawW * 0.34, y - baseH * 0.55, 12 + windup * 20, Math.PI * 0.72, Math.PI * 1.28);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd166'; ctx.font = `900 ${13 + windup * 5}px sans-serif`; ctx.textAlign = 'center';
+      ctx.fillText('!', x, y - baseH - 18 - windup * 5);
+      ctx.restore();
     }
 
+    if (atkT >= 0.22 && atkT < 0.48 && !e.dead) {
+      const clawP = atkT < ENEMY_ATTACK_HIT_AT
+        ? (atkT - 0.22) / (ENEMY_ATTACK_HIT_AT - 0.22)
+        : 1 - (atkT - ENEMY_ATTACK_HIT_AT) / 0.14;
+      ctx.save();
+      ctx.globalAlpha = 0.35 + clawP * 0.6;
+      ctx.strokeStyle = '#ff8a96'; ctx.lineCap = 'round'; ctx.shadowColor = '#ff4252'; ctx.shadowBlur = 12;
+      for (let i = -1; i <= 1; i++) {
+        ctx.lineWidth = 3.5 - Math.abs(i);
+        ctx.beginPath();
+        ctx.arc(x + offX - drawW * 0.30, y - baseH * (0.55 + i * 0.10), 16 + clawP * 30, Math.PI * 0.78, Math.PI * 1.30);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    const jitter = flash ? Math.sin(t * 70 + ph) * 2.2 * e.hurt : 0;
+    ctx.globalAlpha = deathAlpha;
+    if (e.role === 'boss') { ctx.shadowColor = 'rgba(255,112,68,0.34)'; ctx.shadowBlur = 14; }
+    else if (e.role === 'elite') { ctx.shadowColor = 'rgba(218,52,66,0.28)'; ctx.shadowBlur = 10; }
+    if (e.tint) ctx.filter = `hue-rotate(${e.tint}deg) saturate(1.15)`;
+    const deathP = e.dead ? 1 - Math.max(0, e.deathTimer || 0) / DEATH_DUR : 0;
+    const enemyPose = {
+      sx, sy,
+      bend: -strike * 0.15 + skew * 0.45 + (e.hurt || 0) * 0.09,
+      twist: rot,
+      sway: e.marching ? 0.034 : 0.012,
+      gait: e.marching ? gait : at * 2.6 + ph,
+      drop: deathP
+    };
+    drawRiggedSprite(ctx, img, x + jitter + offX, y + 4 + offY, drawW, baseH, enemyPose);
+    ctx.filter = 'none'; ctx.shadowBlur = 0;
+    if (flash && SIL[silKey]) {
+      ctx.globalAlpha = Math.min(0.8, e.hurt * 0.85);
+      drawRiggedSprite(ctx, SIL[silKey], x + jitter + offX, y + 4 + offY, drawW, baseH, enemyPose);
+    }
     ctx.restore();
 
 
@@ -2930,7 +3105,8 @@ function renderPrep() {
 
   } else {
 
-    document.getElementById('reward-status').textContent = t.rewardPickPrompt;
+    document.getElementById('reward-status').textContent =
+      `${t.rewardPickPrompt} · ${state.stageIndex <= 1 ? t.rewardBasisEarly : t.rewardBasis}`;
 
     rwGrid.innerHTML = state.rewardCards.map((c, i) => {
 
@@ -3134,6 +3310,11 @@ function renderPrep() {
 
   }
 
+
+  const ruleEl = document.getElementById('deck-rule-panel');
+  if (ruleEl) {
+    ruleEl.innerHTML = `<strong>${starterDeckText()}</strong><br>${t.deckRule(state.deck.length, HAND_SIZE)}`;
+  }
 
   const listEl = document.getElementById('deck-status-list');
 

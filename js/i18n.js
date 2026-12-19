@@ -13,7 +13,7 @@ const I18N = {
 
     title: '뿌리숲의 수호자',
 
-    rules: '<strong>기(Ki)</strong>를 모아 카드를 사용하면 공격과 함께 <strong>영구 능력치</strong>가 누적됩니다.<br>전투 후 <strong>정비턴</strong>에서 같은 카드 <strong>3장 합성</strong>으로 2성·3성으로 진화시키세요.',
+    rules: '고정 초기 덱 <strong>9장</strong>을 섞어 전투마다 <strong>5장</strong>을 뽑습니다. 사용한 카드는 버린 카드로 가고, 덱이 비면 버린 카드를 섞어 다시 뽑습니다.<br><strong>기(Ki)</strong>로 카드를 사용하면 공격과 함께 <strong>영구 능력치</strong>가 누적됩니다.',
 
     startBtn: '게임 시작',
 
@@ -29,7 +29,21 @@ const I18N = {
 
     deck: '덱',
 
-    discard: '버림',
+    drawPile: '남은 덱',
+
+    hand: '손패',
+
+    discard: '버린 카드',
+
+    deckFlow: (total, draw, hand, discard) => `전체 덱 ${total}장 = 남은 덱 ${draw} + 손패 ${hand} + 버린 카드 ${discard}`,
+
+    starterDeck: (total, list) => `고정 초기 덱 ${total}장: ${list}`,
+
+    deckRule: (total, handSize) => `현재 덱 ${total}장 전체를 섞은 뒤 ${handSize}장을 뽑습니다. 카드 1장을 쓰면 버린 카드로 이동하고 새 카드 1장을 뽑습니다. 남은 덱이 비면 버린 카드를 섞어 덱으로 되돌립니다.`,
+
+    rewardBasisEarly: '보상 후보 기준: 초반에는 보유 2장인 카드 1종을 합성 후보로 보장하고, 나머지는 등급 가중치로 뽑습니다. 선택한 1장만 덱에 추가됩니다.',
+
+    rewardBasis: '보상 후보 기준: 서로 다른 카드 4종을 등급 가중치로 뽑습니다. 선택한 1장만 덱에 추가됩니다.',
 
     stats: { hp: '체력', def: '방어', atk: '공격', aspd: '공속', crit: '치명', ls: '흡혈', shd: '보호막' },
 
@@ -295,7 +309,7 @@ const I18N = {
 
     title: 'Rootwood Guardian',
 
-    rules: 'Spend <strong>Ki</strong> to play cards for instant strikes and <strong>permanent stat boosts</strong>.<br>In the <strong>Prep Phase</strong>, merge <strong>3 matching cards</strong> to evolve them (★ → ★★ → ★★★).',
+    rules: 'Shuffle your fixed <strong>9-card starter deck</strong> and draw <strong>5</strong> each battle. Played cards go to discard; when the deck empties, shuffle discard back in.<br>Spend <strong>Ki</strong> to play cards for strikes and <strong>permanent stat boosts</strong>.',
 
     startBtn: 'Start Run',
 
@@ -311,7 +325,21 @@ const I18N = {
 
     deck: 'Deck',
 
+    drawPile: 'Draw pile',
+
+    hand: 'Hand',
+
     discard: 'Discard',
+
+    deckFlow: (total, draw, hand, discard) => `Deck ${total} = draw ${draw} + hand ${hand} + discard ${discard}`,
+
+    starterDeck: (total, list) => `Fixed starter deck (${total}): ${list}`,
+
+    deckRule: (total, handSize) => `Shuffle all ${total} cards, then draw ${handSize}. Playing a card sends it to discard and draws 1. When the draw pile empties, shuffle discard back into the deck.`,
+
+    rewardBasisEarly: 'Reward pool: early on, one card you already own twice is guaranteed as a merge candidate; the rest use rarity weights. Only the chosen card joins your deck.',
+
+    rewardBasis: 'Reward pool: four distinct cards are rolled by rarity weight. Only the chosen card joins your deck.',
 
     stats: { hp: 'HP', def: 'DEF', atk: 'ATK', aspd: 'ASPD', crit: 'CRIT', ls: 'LS', shd: 'SHD' },
 
@@ -577,7 +605,7 @@ const I18N = {
 
     title: '根林守护者',
 
-    rules: '消耗<strong>气(Ki)</strong>打出卡牌，攻击的同时<strong>永久叠加属性</strong>。<br>战后<strong>整备回合</strong>可将<strong>3张相同卡牌合成</strong>，进化为2星、3星！',
+    rules: '将固定的<strong>9张初始卡组</strong>洗牌，每场战斗抽<strong>5张</strong>。打出的牌进入弃牌堆；牌库抽空后将弃牌洗回。<br>消耗<strong>气(Ki)</strong>打出卡牌，攻击并<strong>永久叠加属性</strong>。',
 
     startBtn: '开始游戏',
 
@@ -593,7 +621,21 @@ const I18N = {
 
     deck: '牌库',
 
+    drawPile: '剩余牌库',
+
+    hand: '手牌',
+
     discard: '弃牌',
+
+    deckFlow: (total, draw, hand, discard) => `卡组共${total}张 = 剩余${draw} + 手牌${hand} + 弃牌${discard}`,
+
+    starterDeck: (total, list) => `固定初始卡组${total}张：${list}`,
+
+    deckRule: (total, handSize) => `将当前${total}张卡全部洗牌后抽${handSize}张。打出一张进入弃牌堆并补抽1张；剩余牌库抽空后将弃牌洗回。`,
+
+    rewardBasisEarly: '奖励候选规则：前期保证出现一种已持有2张的合成候选，其余按稀有度权重抽取。只有选中的1张加入卡组。',
+
+    rewardBasis: '奖励候选规则：按稀有度权重抽取4种不同卡牌。只有选中的1张加入卡组。',
 
     stats: { hp: '生命', def: '防御', atk: '攻击', aspd: '攻速', crit: '暴击', ls: '吸血', shd: '护盾' },
 
