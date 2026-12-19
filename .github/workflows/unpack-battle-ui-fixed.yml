@@ -1,0 +1,41 @@
+name: unpack-battle-ui-fixed
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "rootwood-guardian-battle-ui-fixed.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack zip over repository root
+        run: |
+          set -e
+          ZIP="rootwood-guardian-battle-ui-fixed.zip"
+          rm -rf /tmp/unpacked
+          mkdir -p /tmp/unpacked
+          unzip -q "$ZIP" -d /tmp/unpacked
+          if [ -d /tmp/unpacked/rootwood-guardian ]; then
+            SRC=/tmp/unpacked/rootwood-guardian
+          else
+            SRC=/tmp/unpacked
+          fi
+          cp -a "$SRC"/. .
+          rm -f "$ZIP"
+      - name: Commit unpacked files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "전투 UI 수정본 반영"
+          git push
