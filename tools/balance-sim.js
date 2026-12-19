@@ -1,8 +1,9 @@
 'use strict';
 // Headless auto-play balance simulation. Approximates game.js combat:
-// hero auto-attack, ki regen, greedy card play, enemy attacks, and the
-// 1-of-2 permanent stat boost after each battle. Random 6-8 card deck;
-// cards are never added and each card raises exactly one permanent stat.
+// hero auto-attack, ki regen, greedy card play, and enemy attacks.
+// Random 6-8 card deck; cards are never added. Permanent cards raise one
+// stat, temporary cards apply one immediate effect, and there is no
+// post-battle permanent-stat reward.
 // Usage: node tools/balance-sim.js [runsPerDeck]
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8');
@@ -22,20 +23,6 @@ let uid = 1;
 const makeCard = defId => ({ uid: uid++, defId });
 
 
-function rewardBoost(st, stage) {
-  const pool = [
-    { stat: 'atk', amount: B.boostAtk + stage },
-    { stat: 'def', amount: B.boostDef + Math.floor(stage / 2) },
-    { stat: 'maxHp', amount: B.boostHp + stage * 3 },
-    { stat: 'aspd', amount: B.boostAspd }
-  ];
-  const picks = shuffle(pool).slice(0, 2);
-  const pref = st.hp < st.stats.maxHp * 0.55 ? ['maxHp', 'def', 'atk', 'aspd'] : ['atk', 'aspd', 'def', 'maxHp'];
-  const b = picks.sort((a, c) => pref.indexOf(a.stat) - pref.indexOf(c.stat))[0];
-  if (b.stat === 'aspd') { st.stats.aspd = +(st.stats.aspd + b.amount).toFixed(2); st.grown.aspd = +(st.grown.aspd + b.amount).toFixed(2); }
-  else { st.stats[b.stat] += b.amount; st.grown[b.stat] += b.amount; if (b.stat === 'maxHp') st.hp = Math.min(st.stats.maxHp, st.hp + b.amount); }
-}
-
 function battle(st, stage) {
   const enc = ENCOUNTERS[stage];
   const hpScale = 1 + stage * B.enemyHpScale, atkScale = 1 + stage * B.enemyAtkScale;
@@ -52,7 +39,7 @@ function battle(st, stage) {
     if (!draw.length) { if (!discard.length) break; draw = shuffle(discard); discard = []; }
     hand.push(draw.pop()); } };
   drawCards(HAND_SIZE);
-  st.ki = B.startKi; st.shield = 0;
+  st.ki = B.startKi; st.shield = 0; st.permanentPlayed = 0;
   let t = 0, heroTimer = 0, dmgTaken = 0, dmgDealt = 0, cardsPlayed = 0;
   const grown0 = { ...st.stats };
   const alive = () => enemies.filter(e => !e.dead);
@@ -67,16 +54,26 @@ function battle(st, stage) {
     const def = CARD_DEFS[card.defId];
     st.ki -= def.cost;
     hand.splice(hand.indexOf(card), 1); discard.push(card);
-    // One card = one permanent stat. No temporary effect.
     cardsPlayed++;
-    const mult = cardsPlayed > B.growthFullCards ? B.growthLateMult : 1;
-    const so = {};
-    for (const k of Object.keys(def.stat || {}))
-      so[k] = k === 'aspd' ? +(def.stat[k] * mult).toFixed(2) : Math.max(mult < 1 ? 1 : 0, Math.round(def.stat[k] * mult));
-    if (so.atk) st.stats.atk += so.atk;
-    if (so.def) st.stats.def += so.def;
-    if (so.aspd) st.stats.aspd = +(st.stats.aspd + so.aspd).toFixed(2);
-    if (so.maxHp) { st.stats.maxHp += so.maxHp; st.hp = Math.min(st.stats.maxHp, st.hp + so.maxHp); }
+    if (def.kind === 'permanent') {
+      const permanentPlayed = ++st.permanentPlayed;
+      const mult = permanentPlayed > B.growthFullCards ? B.growthLateMult : 1;
+      const so = {};
+      for (const k of Object.keys(def.stat || {}))
+        so[k] = k === 'aspd' ? +(def.stat[k] * mult).toFixed(2) : Math.max(mult < 1 ? 1 : 0, Math.round(def.stat[k] * mult));
+      if (so.atk) st.stats.atk += so.atk;
+      if (so.def) st.stats.def += so.def;
+      if (so.aspd) st.stats.aspd = +(st.stats.aspd + so.aspd).toFixed(2);
+      if (so.maxHp) { st.stats.maxHp += so.maxHp; st.hp = Math.min(st.stats.maxHp, st.hp + so.maxHp); }
+    } else if (def.temp.type === 'damage') {
+      const target = alive()[0]; if (target) hitEnemy(target, def.temp.value);
+    } else if (def.temp.type === 'heal') {
+      st.hp = Math.min(st.stats.maxHp, st.hp + def.temp.value);
+    } else if (def.temp.type === 'shield') {
+      st.shield += def.temp.value;
+    } else if (def.temp.type === 'burn') {
+      alive().forEach(e => { e.burn += def.temp.value; });
+    }
     drawCards(1);
   };
   const dt = 0.1;
@@ -89,9 +86,13 @@ function battle(st, stage) {
       const afford = hand.filter(c => CARD_DEFS[c.defId].cost <= st.ki);
       if (!afford.length) break;
       const hurt = st.hp < st.stats.maxHp * 0.55;
-      const statOf = c => Object.keys(CARD_DEFS[c.defId].stat)[0];
-      const pref = hurt ? ['def', 'maxHp', 'atk', 'aspd'] : ['atk', 'aspd', 'def', 'maxHp'];
-      const pick = afford.sort((a, b) => pref.indexOf(statOf(a)) - pref.indexOf(statOf(b)))[0];
+      const keyOf = c => {
+        const d = CARD_DEFS[c.defId];
+        return d.kind === 'permanent' ? Object.keys(d.stat)[0] : d.temp.type;
+      };
+      const pref = hurt ? ['shield', 'heal', 'def', 'maxHp', 'damage', 'burn', 'atk', 'aspd']
+        : ['damage', 'burn', 'atk', 'aspd', 'def', 'maxHp', 'shield', 'heal'];
+      const pick = afford.sort((a, b) => pref.indexOf(keyOf(a)) - pref.indexOf(keyOf(b)))[0];
       playCard(pick);
       if (!alive().length) break;
     }
@@ -138,7 +139,6 @@ function run() {
     stages.push({ stage, ...r, hpLeft: Math.max(0, Math.round(st.hp)), deckSize: st.deck.length });
     if (!r.win) break;
     st.hp = Math.min(st.stats.maxHp, st.hp + Math.round(st.stats.maxHp * 0.12));
-    rewardBoost(st, stage + 1);
   }
   return stages;
 }

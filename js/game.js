@@ -72,8 +72,6 @@ function applyStaticI18N() {
 
   document.getElementById('ui-relic-head').textContent = t.relicHead;
 
-  document.getElementById('ui-reward-head').textContent = t.rewardHead;
-
   document.getElementById('btn-next-battle').textContent = t.nextBtn;
 
   document.getElementById('tab-lbl-deck').textContent = t.tabDeck;
@@ -172,7 +170,7 @@ let inkPetals = [];
 
 let scarfPts = Array.from({length: 6}, () => ({x: 0, y: 0}));
 
-let prepStep = 'reward', prepTab = 'deck';
+let prepStep = 'event', prepTab = 'deck';
 
 let shakeDirX = 0, shakeDirY = 0;
 
@@ -371,8 +369,6 @@ function newRun() {
 
     battleActive: false, waveCleared: false, burnTickTimer: 0,
 
-    rewardBoosts: [], rewardTaken: false,
-
     relicChoices: [], relicTaken: false,
 
     healUsed: false,
@@ -397,42 +393,22 @@ function newRun() {
 }
 
 
-function deckStatusText() {
-  const t = T();
-  return t.deckFlow(t.deckRandom, state.deck.length, state.drawPile.length, state.hand.length, state.discardPile.length);
-}
-
 function renderDeckSetup() {
   if (!state) return;
   const t = T();
   const grouped = groupedDeckCards();
   document.getElementById('deck-setup-title').textContent = t.deckSetupTitle;
-  document.getElementById('deck-status-bar').textContent = deckStatusText();
   const confirmBtn = document.getElementById('btn-deck-setup-confirm');
   confirmBtn.textContent = t.deckSetupConfirm;
   confirmBtn.disabled = state.deck.length === 0;
   const chips = grouped.map(item =>
-    `<span class="deck-chip"><span class="deck-chip-icon">${CARD_ICONS[item.defId]}</span>${t.cards[item.defId].name} ×${item.count}</span>`
+    `<span class="deck-chip kind-${CARD_DEFS[item.defId].kind}"><span class="deck-chip-icon">${CARD_ICONS[item.defId]}</span>${t.cards[item.defId].name} · ${t.cardKind[CARD_DEFS[item.defId].kind]} ×${item.count}</span>`
   ).join('');
   document.getElementById('deck-setup-grid').innerHTML =
     `<div class="deck-type-card selected random-deck-card">
       <span class="deck-type-name">${t.deckRandom} · ${state.deck.length}</span>
       <span class="deck-chip-row">${chips}</span>
     </div>`;
-  // Card descriptions live in their own panel BELOW the random deck,
-  // one row per card type and one effect per card.
-  const detail = document.getElementById('deck-card-detail');
-  if (detail) {
-    detail.innerHTML = grouped.map(item => {
-      const c = t.cards[item.defId];
-      return `<div class="deck-detail-row">
-        <span class="deck-detail-icon">${CARD_ICONS[item.defId]}</span>
-        <span class="deck-detail-name">${c.name} ×${item.count}</span>
-        <span class="deck-detail-cost">${t.deckDetailCost(CARD_DEFS[item.defId].cost)}</span>
-        <span class="deck-detail-desc">${c.effect}</span>
-      </div>`;
-    }).join('');
-  }
 }
 
 function showDeckSetup() {
@@ -499,12 +475,8 @@ function resetScarf() {
 function renderKi() {
   if (!state) return;
   const kiPct = Math.round((state.ki / state.maxKi) * 100);
-  const label = document.getElementById('ki-label');
-  const fill = document.getElementById('ki-fill');
   const miniFill = document.getElementById('ki-mini-fill');
   const miniPct = document.getElementById('ki-mini-pct');
-  if (label) label.textContent = `${T().ki} ${Math.floor(state.ki)} / ${state.maxKi}`;
-  if (fill) fill.style.width = `${kiPct}%`;
   if (miniFill) miniFill.style.height = `${kiPct}%`;
   if (miniPct) miniPct.textContent = `${T().ki} ${kiPct}%`;
 }
@@ -564,13 +536,22 @@ function renderBattleStats() {
 }
 
 
+function cardValueText(def) {
+  if (def.kind === 'permanent') {
+    const [stat, value] = Object.entries(def.stat)[0];
+    return stat === 'aspd' ? `+${Math.round(value / 0.72 * 100)}%` : `+${value}`;
+  }
+  const icons = { damage: '⚔', heal: '♥', burn: '🔥', shield: '🛡' };
+  return `${icons[def.temp.type]} ${def.temp.value}`;
+}
+
 function buildCardHTML(card, opts = {}) {
 
   const def = CARD_DEFS[card.defId];
 
   const ct = T().cards[card.defId];
 
-  const classes = ['game-card', `ctype-${def.id}`];
+  const classes = ['game-card', `ctype-${def.id}`, `kind-${def.kind}`];
 
   if (opts.playable) classes.push('playable');
 
@@ -596,9 +577,11 @@ function buildCardHTML(card, opts = {}) {
 
       <div class="card-art">${CARD_ICONS[def.id]}</div>
 
+      <div class="card-kind">${T().cardKind[def.kind]}</div>
+
       <div class="card-body">
 
-        <div class="card-stat">${ct.effect}</div>
+        <div class="card-stat">${cardValueText(def)}</div>
 
       </div>
 
@@ -786,12 +769,6 @@ function renderHand() {
 
   });
 
-  const t = T();
-  document.getElementById('draw-count').textContent = `${t.drawPile} ${state.drawPile.length}`;
-  document.getElementById('hand-count').textContent = `${t.hand} ${state.hand.length}`;
-  document.getElementById('discard-count').textContent = `${t.discard} ${state.discardPile.length}`;
-  document.getElementById('deck-flow').textContent =
-    deckStatusText();
   updateUndoButtons();
 
 }
@@ -842,6 +819,31 @@ function applyStatBoost(rawStatObj) {
 }
 
 
+function applyTemporaryCard(def) {
+  const pos = getHeroPos();
+  const { type, value } = def.temp;
+  if (type === 'damage') {
+    const target = getAliveEnemies()[0];
+    if (target) dealDamageToEnemy(target, value, false);
+  } else if (type === 'heal') {
+    const healed = Math.min(value, state.stats.maxHp - state.hp);
+    state.hp += healed;
+    spawnFloater(pos.x, pos.y - 58, `♥ +${Math.round(healed)}`, '#8ef2cb', 12, true);
+  } else if (type === 'shield') {
+    state.shield += value;
+    spawnFloater(pos.x, pos.y - 58, `🛡 +${value}`, '#a8d1f5', 12, true);
+    pulseStat(['hp']);
+  } else if (type === 'burn') {
+    getAliveEnemies().forEach(enemy => {
+      enemy.burn += value;
+      const ep = getEnemyPos(enemy);
+      spawnFloater(ep.x, ep.y - 48 * enemy.size, `🔥 +${value}`, '#ff944d', 12, true);
+    });
+  }
+  AudioEngine.playStatUp();
+  spawnBurst(pos.x, pos.y - 24, def.color, 10);
+}
+
 function playHandCard(idx) {
 
   if (!state.battleActive || state.waveCleared) return;
@@ -868,9 +870,14 @@ function playHandCard(idx) {
 
   spawnBurst(hpPos.x, hpPos.y - 28, '#f4f1ea', 12);
 
-  // Exactly one permanent stat rises. No temporary shield/heal/damage/ki.
-  state.cardsPlayedThisBattle = (state.cardsPlayedThisBattle || 0) + 1;
-  applyStatBoost(def.stat);
+  // Permanent cards only raise a stat; temporary cards only apply their
+  // immediate effect. A card never does both.
+  if (def.kind === 'permanent') {
+    state.cardsPlayedThisBattle = (state.cardsPlayedThisBattle || 0) + 1;
+    applyStatBoost(def.stat);
+  } else {
+    applyTemporaryCard(def);
+  }
 
   drawCards(1); renderBattleStats(); renderHand(); checkBattleEnd();
 
@@ -2827,32 +2834,6 @@ function drawNodeMap() {
 
 /* ================= PREP PHASE & MERGE ================= */
 
-// After each battle: exactly 2 permanent stat boosts to choose from.
-// Amounts scale a little with stage so late game keeps pace without
-// ever adding cards to the random starter deck.
-function rollRewardBoosts() {
-  const st = state.stageIndex;
-  const pool = [
-    { stat: 'atk', amount: BALANCE.boostAtk + st },
-    { stat: 'def', amount: BALANCE.boostDef + Math.floor(st / 2) },
-    { stat: 'maxHp', amount: BALANCE.boostHp + st * 3 },
-    { stat: 'aspd', amount: BALANCE.boostAspd }
-  ];
-  return shuffle(pool).slice(0, 2);
-}
-
-function applyRewardBoost(boost) {
-  const s = state;
-  if (boost.stat === 'aspd') {
-    s.stats.aspd = +(s.stats.aspd + boost.amount).toFixed(2);
-    s.grown.aspd = +(s.grown.aspd + boost.amount).toFixed(2);
-  } else {
-    s.stats[boost.stat] += boost.amount;
-    s.grown[boost.stat] += boost.amount;
-    if (boost.stat === 'maxHp') s.hp = Math.min(s.stats.maxHp, s.hp + boost.amount);
-  }
-}
-
 function enterPrepPhase() {
 
   state.phase = 'prep';
@@ -2860,8 +2841,6 @@ function enterPrepPhase() {
   const cleared = ENCOUNTERS[state.stageIndex];
 
   state.stageIndex++;
-
-  state.rewardBoosts = rollRewardBoosts(); state.rewardTaken = false;
 
   state.healUsed = false;
 
@@ -2875,7 +2854,7 @@ function enterPrepPhase() {
 
   state.storyResolvedText = '';
 
-  prepStep = 'reward'; prepTab = 'deck';
+  prepStep = 'event'; prepTab = 'deck';
 
   showScreen('prep'); renderPrep();
 
@@ -2891,8 +2870,6 @@ function renderPrep() {
   document.getElementById('prep-stones').textContent = state.stones;
 
   document.getElementById('prep-summary-bar').innerHTML =
-
-    `<span class="sum-chip">${t.deck} <strong>${state.deck.length}</strong></span>` +
 
     `<span class="sum-chip">${st.hp} <strong>${Math.ceil(state.hp)}/${s.maxHp}</strong></span>` +
 
@@ -3081,56 +3058,6 @@ function renderPrep() {
   } else relicSec.style.display = 'none';
 
 
-  // Reward: 1 of 2 permanent stat boosts. No cards are ever added.
-  const rwGrid = document.getElementById('reward-grid');
-
-  if (state.rewardTaken) {
-
-    document.getElementById('reward-status').textContent = t.rewardTaken;
-
-    rwGrid.innerHTML = `<div style="font-size:13px;color:var(--mint-bright);padding:12px 0;">${t.rewardDoneMsg}</div>`;
-
-  } else {
-
-    document.getElementById('reward-status').textContent = t.rewardPickPrompt;
-
-    const boostText = b => b.stat === 'aspd'
-      ? `${t.stats.aspd} +${Math.round(b.amount / 0.72 * 100)}%`
-      : `${t.stats[b.stat === 'maxHp' ? 'hp' : b.stat]} +${b.amount}`;
-    const boostNow = b => b.stat === 'aspd'
-      ? `+${Math.round((state.stats.aspd / 0.72 - 1) * 100)}%`
-      : `${state.stats[b.stat]}`;
-
-    rwGrid.innerHTML = state.rewardBoosts.map((b, i) =>
-      `<button class="boost-btn" data-boost-idx="${i}">
-        <span class="boost-main">${boostText(b)}</span>
-        <span class="boost-now">${t.boostNow} ${boostNow(b)}</span>
-      </button>`
-    ).join('');
-
-    rwGrid.querySelectorAll('[data-boost-idx]').forEach(el => {
-
-      el.addEventListener('click', () => {
-
-        AudioEngine.init();
-
-        const b = state.rewardBoosts[parseInt(el.getAttribute('data-boost-idx'), 10)];
-
-        if (state.rewardTaken || !b) return;
-
-        pushUndo();
-        applyRewardBoost(b); state.rewardTaken = true;
-
-        AudioEngine.playStatUp();
-
-        renderPrep();
-
-      });
-
-    });
-
-  }
-
   const healBtn = document.getElementById('btn-shop-heal');
 
   healBtn.disabled = state.healUsed || state.stones < 20 || state.hp >= state.stats.maxHp;
@@ -3156,16 +3083,14 @@ function renderPrep() {
 
   const hasRelic = Boolean(state.relicChoices.length > 0 && !state.relicTaken);
 
-  const hasReward = !state.rewardTaken;
-
-  if (prepStep === 'reward' && !hasStory && !hasRelic && !hasReward) prepStep = 'hub';
+  if (prepStep === 'event' && !hasStory && !hasRelic) prepStep = 'hub';
 
 
-  const rewardWrap = document.getElementById('prep-step-reward');
+  const rewardWrap = document.getElementById('prep-step-event');
 
   const hubWrap = document.getElementById('prep-step-hub');
 
-  if (prepStep === 'reward') {
+  if (prepStep === 'event') {
 
     rewardWrap.style.display = 'flex';
 
@@ -3175,7 +3100,6 @@ function renderPrep() {
 
     document.getElementById('sec-relic').style.display = (!hasStory && hasRelic) ? 'block' : 'none';
 
-    document.getElementById('sec-reward').style.display = (!hasStory && !hasRelic && hasReward) ? 'block' : 'none';
 
   } else {
 
@@ -3200,11 +3124,6 @@ function renderPrep() {
   }
 
 
-  const ruleEl = document.getElementById('deck-rule-panel');
-  if (ruleEl) {
-    ruleEl.textContent = deckStatusText();
-  }
-
   const listEl = document.getElementById('deck-status-list');
 
   listEl.innerHTML = keys.map(k => {
@@ -3221,7 +3140,7 @@ function renderPrep() {
 
           <div class="deck-row-name">${ct.name}</div>
 
-          <div class="deck-row-sub">${ct.effect}</div>
+          <div class="deck-row-sub kind-${def.kind}">${t.cardKind[def.kind]} · ${cardValueText(def)}</div>
 
         </div>
 

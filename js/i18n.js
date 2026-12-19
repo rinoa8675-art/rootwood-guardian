@@ -13,7 +13,7 @@ const I18N = {
 
     title: '뿌리숲의 수호자',
 
-    rules: '랜덤 덱 6~8장 · 카드 1장 = 영구 상승 1개',
+    rules: '랜덤 덱 6~8장 · 영구 카드 / 일시 카드',
 
     startBtn: '게임 시작',
 
@@ -29,14 +29,9 @@ const I18N = {
 
     deck: '덱',
 
-    drawPile: '남은 덱',
 
-    hand: '손패',
 
-    discard: '버린 카드',
 
-    deckNone: '선택 없음',
-    deckFlow: (name, total, draw, hand, discard) => `${name} · 전체 ${total}장 · 남은 덱 ${draw} · 손패 ${hand} · 버린 카드 ${discard}`,
 
     starterDeck: (name, total, list) => `${name} ${total}장: ${list}`,
 
@@ -46,22 +41,17 @@ const I18N = {
 
     deckSetupSub: '6~8장이 랜덤으로 주어집니다. 카드는 추가되지 않습니다.',
 
-    deckSetupTotal: () => '랜덤 6~8장 · 손패 3장 · 카드마다 영구 상승 1개',
+    deckSetupTotal: () => '랜덤 6~8장 · 손패 3장 · 영구 / 일시',
 
     deckSetupCount: n => `×${n}장`,
 
     deckSetupConfirm: '전투 시작 →',
 
     deckSetupPickFirst: '전투 시작 →',
-    deckDetailPick: '카드 설명',
-    deckDetailCost: c => `기 ${c}`,
     enrageWarn: '⚠ 적이 분노합니다! 전투가 길어질수록 적 공격력 상승',
 
-    deckRule: (total, handSize) => `현재 덱 ${total}장 전체를 섞은 뒤 ${handSize}장을 뽑습니다. 카드 1장을 쓰면 버린 카드로 이동하고 새 카드 1장을 뽑습니다. 남은 덱이 비면 버린 카드를 섞어 덱으로 되돌립니다.`,
 
-    rewardBasisEarly: '보상 후보 기준: 초반에는 보유 2장인 카드 1종을 합성 후보로 보장하고, 나머지는 등급 가중치로 뽑습니다. 선택한 1장만 덱에 추가됩니다.',
 
-    rewardBasis: '보상 후보 기준: 서로 다른 카드 4종을 등급 가중치로 뽑습니다. 선택한 1장만 덱에 추가됩니다.',
 
     stats: { hp: '체력', def: '방어', atk: '공격', aspd: '속도', shd: '보호막' },
 
@@ -75,13 +65,9 @@ const I18N = {
 
     relicHead: '🏺 정예 승리 유물 선택 (1개)',
 
-    rewardHead: '🎁 영구 상승 (2개 중 1개)',
 
-    rewardPickPrompt: '하나만 고르세요. 잘못 눌렀으면 되돌리기',
 
-    rewardTaken: '영구 상승 완료',
 
-    rewardDoneMsg: '능력치가 영구히 올랐습니다. 잘못 골랐으면 되돌리기를 누르세요.',
 
     shopHead: '🏮 숲의 신단 상점',
 
@@ -165,7 +151,7 @@ const I18N = {
 
     tabDeck: '✦ 내 덱', tabShop: '🏮 상점', tabRoute: '◈ 다음 경로',
 
-    skipReward: '건너뛰기', undoBtn: '↩ 되돌리기', undoDone: '되돌렸습니다', boostNow: '현재', mergeReadyCount: (n) => `합성 가능한 카드 ${n}종이 준비되었습니다!`, continueToHub: '정비소로 이동 →',
+    skipReward: '건너뛰기', undoBtn: '↩ 되돌리기', undoDone: '되돌렸습니다', mergeReadyCount: (n) => `합성 가능한 카드 ${n}종이 준비되었습니다!`, continueToHub: '정비소로 이동 →',
 
     burnWord: '화상',
 
@@ -218,23 +204,24 @@ const I18N = {
 
     },
 
+    cardKind: { permanent: '영구', temporary: '일시' },
     cards: {
 
-      blade: { name: '검기', effect: '영구 공격 +4' },
+      blade: { name: '검기' },
 
-      gale: { name: '질풍', effect: '영구 속도 +25%' },
+      gale: { name: '질풍' },
 
-      iron: { name: '철갑', effect: '영구 방어 +2' },
+      iron: { name: '철갑' },
 
-      vital: { name: '생명력', effect: '영구 최대체력 +12' },
+      vital: { name: '생명력' },
 
-      keen: { name: '예리함', effect: '영구 공격 +7' },
+      keen: { name: '예리함' },
 
-      drain: { name: '혼력', effect: '영구 최대체력 +20' },
+      drain: { name: '혼력' },
 
-      flame: { name: '화염', effect: '영구 공격 +6' },
+      flame: { name: '화염' },
 
-      aegis: { name: '수호', effect: '영구 방어 +4' }
+      aegis: { name: '수호' }
 
     },
 
@@ -327,7 +314,7 @@ const I18N = {
 
     title: 'Rootwood Guardian',
 
-    rules: 'Random 6-8 card deck · one card = one permanent stat',
+    rules: 'Random 6-8 card deck · permanent / temporary cards',
 
     startBtn: 'Start Run',
 
@@ -343,14 +330,9 @@ const I18N = {
 
     deck: 'Deck',
 
-    drawPile: 'Draw pile',
 
-    hand: 'Hand',
 
-    discard: 'Discard',
 
-    deckNone: 'None',
-    deckFlow: (name, total, draw, hand, discard) => `Deck: ${name} · total ${total} · draw ${draw} · hand ${hand} · discard ${discard}`,
 
     starterDeck: (name, total, list) => `${name} (${total}): ${list}`,
 
@@ -360,22 +342,17 @@ const I18N = {
 
     deckSetupSub: 'You receive a random 6-8 card deck. Cards are never added.',
 
-    deckSetupTotal: () => 'Random 6-8 cards · hand of 3 · one permanent stat per card',
+    deckSetupTotal: () => 'Random 6-8 cards · hand of 3 · permanent / temporary',
 
     deckSetupCount: n => `×${n}`,
 
     deckSetupConfirm: 'Start battle →',
 
     deckSetupPickFirst: 'Start battle →',
-    deckDetailPick: 'Card effects',
-    deckDetailCost: c => `Ki ${c}`,
     enrageWarn: '⚠ Enemies enrage! Their attack rises the longer the battle lasts',
 
-    deckRule: (total, handSize) => `Shuffle all ${total} cards, then draw ${handSize}. Playing a card sends it to discard and draws 1. When the draw pile empties, shuffle discard back into the deck.`,
 
-    rewardBasisEarly: 'Reward pool: early on, one card you already own twice is guaranteed as a merge candidate; the rest use rarity weights. Only the chosen card joins your deck.',
 
-    rewardBasis: 'Reward pool: four distinct cards are rolled by rarity weight. Only the chosen card joins your deck.',
 
     stats: { hp: 'HP', def: 'DEF', atk: 'ATK', aspd: 'Speed', shd: 'SHD' },
 
@@ -389,13 +366,9 @@ const I18N = {
 
     relicHead: '🏺 Choose 1 Elite Relic',
 
-    rewardHead: '🎁 Permanent Boost (pick 1 of 2)',
 
-    rewardPickPrompt: 'Pick one. Undo if you tapped wrong',
 
-    rewardTaken: 'Reward Claimed',
 
-    rewardDoneMsg: 'Stat raised permanently. Tap Undo if that was a mistake.',
 
     shopHead: '🏮 Forest Shrine Shop',
 
@@ -479,7 +452,7 @@ const I18N = {
 
     tabDeck: '✦ My Deck', tabShop: '🏮 Shop', tabRoute: '◈ Next Path',
 
-    skipReward: 'Skip', undoBtn: '↩ Undo', undoDone: 'Undone', boostNow: 'Now', mergeReadyCount: (n) => `${n} merge(s) ready!`, continueToHub: 'Open Camp →',
+    skipReward: 'Skip', undoBtn: '↩ Undo', undoDone: 'Undone', mergeReadyCount: (n) => `${n} merge(s) ready!`, continueToHub: 'Open Camp →',
 
     burnWord: 'Burn',
 
@@ -532,23 +505,24 @@ const I18N = {
 
     },
 
+    cardKind: { permanent: 'Permanent', temporary: 'Temporary' },
     cards: {
 
-      blade: { name: 'Blade Qi', effect: 'Permanent ATK +4' },
+      blade: { name: 'Blade Qi' },
 
-      gale: { name: 'Gale Step', effect: 'Permanent Speed +25%' },
+      gale: { name: 'Gale Step' },
 
-      iron: { name: 'Ironbark', effect: 'Permanent DEF +2' },
+      iron: { name: 'Ironbark' },
 
-      vital: { name: 'Vitality', effect: 'Permanent Max HP +12' },
+      vital: { name: 'Vitality' },
 
-      keen: { name: 'Keen Eye', effect: 'Permanent ATK +7' },
+      keen: { name: 'Keen Eye' },
 
-      drain: { name: 'Soul Vigor', effect: 'Permanent Max HP +20' },
+      drain: { name: 'Soul Vigor' },
 
-      flame: { name: 'Lantern Fire', effect: 'Permanent ATK +6' },
+      flame: { name: 'Lantern Fire' },
 
-      aegis: { name: 'Root Aegis', effect: 'Permanent DEF +4' }
+      aegis: { name: 'Root Aegis' }
 
     },
 
@@ -641,7 +615,7 @@ const I18N = {
 
     title: '根林守护者',
 
-    rules: '随机6~8张卡组 · 一张卡 = 一个永久提升',
+    rules: '随机6~8张卡组 · 永久卡 / 临时卡',
 
     startBtn: '开始游戏',
 
@@ -657,14 +631,9 @@ const I18N = {
 
     deck: '牌库',
 
-    drawPile: '剩余牌库',
 
-    hand: '手牌',
 
-    discard: '弃牌',
 
-    deckNone: '未选择',
-    deckFlow: (name, total, draw, hand, discard) => `${name} · 共${total}张 · 剩余${draw} · 手牌${hand} · 弃牌${discard}`,
 
     starterDeck: (name, total, list) => `${name} ${total}张：${list}`,
 
@@ -674,22 +643,17 @@ const I18N = {
 
     deckSetupSub: '随机获得6~8张卡。不会再加入新卡。',
 
-    deckSetupTotal: () => '随机6~8张 · 手牌3张 · 每张卡一个永久提升',
+    deckSetupTotal: () => '随机6~8张 · 手牌3张 · 永久 / 临时',
 
     deckSetupCount: n => `×${n}张`,
 
     deckSetupConfirm: '开始战斗 →',
 
     deckSetupPickFirst: '开始战斗 →',
-    deckDetailPick: '卡牌效果',
-    deckDetailCost: c => `气 ${c}`,
     enrageWarn: '⚠ 敌人狂怒！战斗越久，敌人攻击力越高',
 
-    deckRule: (total, handSize) => `将当前${total}张卡全部洗牌后抽${handSize}张。打出一张进入弃牌堆并补抽1张；剩余牌库抽空后将弃牌洗回。`,
 
-    rewardBasisEarly: '奖励候选规则：前期保证出现一种已持有2张的合成候选，其余按稀有度权重抽取。只有选中的1张加入卡组。',
 
-    rewardBasis: '奖励候选规则：按稀有度权重抽取4种不同卡牌。只有选中的1张加入卡组。',
 
     stats: { hp: '生命', def: '防御', atk: '攻击', aspd: '速度', shd: '护盾' },
 
@@ -703,13 +667,9 @@ const I18N = {
 
     relicHead: '🏺 精英胜利遗物选择 (1个)',
 
-    rewardHead: '🎁 永久提升 (2选1)',
 
-    rewardPickPrompt: '选一个。点错可撤销',
 
-    rewardTaken: '永久提升完成',
 
-    rewardDoneMsg: '能力已永久提升。选错可点撤销。',
 
     shopHead: '🏮 林间神龛商店',
 
@@ -793,7 +753,7 @@ const I18N = {
 
     tabDeck: '✦ 我的卡组', tabShop: '🏮 商店', tabRoute: '◈ 下一路线',
 
-    skipReward: '跳过', undoBtn: '↩ 撤销', undoDone: '已撤销', boostNow: '当前', mergeReadyCount: (n) => `有 ${n} 组卡牌可合成！`, continueToHub: '进入整备 →',
+    skipReward: '跳过', undoBtn: '↩ 撤销', undoDone: '已撤销', mergeReadyCount: (n) => `有 ${n} 组卡牌可合成！`, continueToHub: '进入整备 →',
 
     burnWord: '灼烧',
 
@@ -846,23 +806,24 @@ const I18N = {
 
     },
 
+    cardKind: { permanent: '永久', temporary: '临时' },
     cards: {
 
-      blade: { name: '剑气', effect: '永久攻击 +4' },
+      blade: { name: '剑气' },
 
-      gale: { name: '疾风', effect: '永久速度 +25%' },
+      gale: { name: '疾风' },
 
-      iron: { name: '铁甲', effect: '永久防御 +2' },
+      iron: { name: '铁甲' },
 
-      vital: { name: '生机', effect: '永久生命 +12' },
+      vital: { name: '生机' },
 
-      keen: { name: '锐意', effect: '永久攻击 +7' },
+      keen: { name: '锐意' },
 
-      drain: { name: '魂力', effect: '永久生命 +20' },
+      drain: { name: '魂力' },
 
-      flame: { name: '灯焰', effect: '永久攻击 +6' },
+      flame: { name: '灯焰' },
 
-      aegis: { name: '根护', effect: '永久防御 +4' }
+      aegis: { name: '根护' }
 
     },
 

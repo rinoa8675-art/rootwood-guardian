@@ -457,7 +457,7 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .btn-purge:hover:not(:disabled) { background: rgba(220,76,89,0.3); border-color: #ff6b7a; color: #fff; }
 
 /* Calm 2-Step Prep Phase & 3-Tab Navigation */
-.prep-step-reward { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 14px 16px; overflow-y: auto; }
+.prep-step-event { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 14px 16px; overflow-y: auto; }
 .reward-stage-box { width: 100%; max-width: 780px; background: #111822; border: 1px solid rgba(245,200,91,0.32); border-radius: 14px; padding: 18px 16px; text-align: center; box-shadow: 0 18px 46px rgba(0,0,0,0.45); }
 .reward-stage-title { font-size: 16px; font-weight: 900; color: var(--gold-bright); margin: 0 0 4px; }
 .reward-stage-sub { font-size: 11.5px; color: var(--subtext); margin: 0 0 14px; }
@@ -672,7 +672,7 @@ html.force-landscape #app {
 .prep-top-bar > div:last-child { flex-shrink: 0; }
 
 /* Reward / shop cards share the row width; they can never exceed it. */
-.prep-step-reward { justify-content: flex-start; min-height: 0; }
+.prep-step-event { justify-content: flex-start; min-height: 0; }
 .reward-stage-box { max-width: min(780px, 100%); margin: auto 0; }
 .reward-grid { width: 100%; flex-wrap: nowrap; align-items: stretch; }
 .reward-slot { flex: 1 1 0; min-width: 0; }
@@ -709,7 +709,7 @@ html.force-landscape #app {
 @media (max-height: 460px) and (orientation: landscape), (max-width: 900px) and (orientation: portrait) {
   .prep-top-bar { padding: 4px 8px; gap: 4px; }
   .sum-chip { font-size: 9px; padding: 2px 5px; }
-  .prep-step-reward { padding: 6px 8px; gap: 8px; }
+  .prep-step-event { padding: 6px 8px; gap: 8px; }
   .reward-stage-box { padding: 9px 10px; border-radius: 11px; }
   .reward-stage-title { font-size: 13.5px; }
   .reward-stage-sub { font-size: 10px; margin-bottom: 7px; line-height: 1.35; }
@@ -739,7 +739,7 @@ html.force-landscape #app {
 /* Rotated portrait gets the same compact rules (media queries see portrait). */
 html.force-landscape .prep-top-bar { padding: 4px 8px; gap: 4px; }
 html.force-landscape .sum-chip { font-size: 9px; padding: 2px 5px; }
-html.force-landscape .prep-step-reward { padding: 6px 8px; gap: 8px; }
+html.force-landscape .prep-step-event { padding: 6px 8px; gap: 8px; }
 html.force-landscape .reward-stage-box { padding: 9px 10px; border-radius: 11px; }
 html.force-landscape .reward-stage-title { font-size: 13.5px; }
 html.force-landscape .reward-stage-sub { font-size: 10px; margin-bottom: 7px; line-height: 1.35; }
@@ -832,3 +832,43 @@ html.force-landscape .deck-detail-row, html.force-landscape .deck-detail-empty {
 .random-deck-card { cursor: default; }
 .card-body { justify-content: center; }
 .card-stat { font-size: 10.5px; padding: 5px 4px; }
+
+/* ===== Battle UI simplification: cards only below, ~75% card size ===== */
+.battle-dock { padding: 4px 8px 5px; gap: 0; }
+.hand-row { min-height: 88px; max-height: 92px; gap: 9px; padding: 2px; overflow: hidden; }
+.hand-row .game-card { flex: 0 1 113px; width: 113px; max-width: 113px; height: 84px; min-height: 84px; }
+.game-card.kind-permanent { border-color: rgba(245,200,91,.72); }
+.game-card.kind-permanent::before { background: linear-gradient(90deg, #d4942b, #ffe394); }
+.game-card.kind-temporary { border-color: rgba(95,212,232,.72); }
+.game-card.kind-temporary::before { background: linear-gradient(90deg, #2b9db8, #8ef2cb); }
+.card-kind { align-self: center; margin-top: 1px; padding: 1px 6px; border-radius: 999px; font-size: 8px; font-weight: 900; line-height: 1.25; }
+.kind-permanent .card-kind, .deck-chip.kind-permanent, .deck-row-sub.kind-permanent { color: #ffe394; }
+.kind-temporary .card-kind, .deck-chip.kind-temporary, .deck-row-sub.kind-temporary { color: #8ef2cb; }
+.card-head { padding: 5px 5px 1px; }
+.card-name { font-size: 10px; }
+.card-cost { width: 16px; height: 16px; font-size: 9px; }
+.card-art { height: 19px; }
+.card-art svg { width: 16px; height: 16px; }
+.card-body { padding: 1px 4px 4px; gap: 0; }
+.card-stat { font-size: 10px; padding: 2px 3px; }
+.end-cards-row .game-card { width: 80px; height: 84px; }
+@media (max-height: 460px) and (orientation: landscape), (max-width: 900px) and (orientation: portrait) {
+  .battle-dock { padding: 3px 8px 4px; }
+  .hand-row { min-height: 80px; max-height: 84px; gap: 8px; padding: 2px; }
+  .hand-row .game-card { flex-basis: 75px; width: 75px; max-width: 75px; height: 76px; min-height: 76px; }
+  .card-head { padding: 4px 4px 0; }
+  .card-name { font-size: 9.5px; }
+  .card-art { height: 16px; }
+  .card-art svg { width: 14px; height: 14px; }
+  .card-kind { font-size: 7.5px; padding: 0 5px; }
+  .card-stat { font-size: 9px; padding: 1px 2px; }
+}
+html.force-landscape .battle-dock { padding: 3px 8px 4px; }
+html.force-landscape .hand-row { min-height: 80px; max-height: 84px; gap: 8px; padding: 2px; justify-content: center; }
+html.force-landscape .hand-row .game-card { flex: 0 1 75px; width: 75px; max-width: 75px; height: 76px; min-height: 76px; }
+html.force-landscape .card-head { padding: 4px 4px 0; }
+html.force-landscape .card-name { font-size: 9.5px; }
+html.force-landscape .card-art { height: 16px; }
+html.force-landscape .card-art svg { width: 14px; height: 14px; }
+html.force-landscape .card-kind { font-size: 7.5px; padding: 0 5px; }
+html.force-landscape .card-stat { font-size: 9px; padding: 1px 2px; }

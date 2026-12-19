@@ -90,23 +90,24 @@ const CARD_ICONS = {
 /* ================= CARD & RELIC MECHANICS ================= */
 
 const CARD_DEFS = {
-  // One card, one permanent stat. No temporary shield/heal/damage/ki effect
-  // is attached to a card, and no card raises two stats at once.
-  blade: { id: 'blade', cost: 2, color: '#dc4c59', stat: { atk: 4 } },
-  gale:  { id: 'gale',  cost: 2, color: '#57c268', stat: { aspd: 0.18 } },
-  iron:  { id: 'iron',  cost: 2, color: '#708ca8', stat: { def: 2 } },
-  vital: { id: 'vital', cost: 2, color: '#eb637c', stat: { maxHp: 12 } },
-  keen:  { id: 'keen',  cost: 3, color: '#f09b38', stat: { atk: 7 } },
-  drain: { id: 'drain', cost: 3, color: '#a864bd', stat: { maxHp: 20 } },
-  flame: { id: 'flame', cost: 3, color: '#e86b38', stat: { atk: 6 } },
-  aegis: { id: 'aegis', cost: 3, color: '#ebd45c', stat: { def: 4 } }
+  // Cards are split by kind. A permanent card only raises one permanent
+  // stat; a temporary card only applies one immediate battle effect.
+  blade: { id: 'blade', kind: 'permanent', cost: 2, color: '#dc4c59', stat: { atk: 6 } },
+  gale:  { id: 'gale',  kind: 'permanent', cost: 2, color: '#57c268', stat: { aspd: 0.25 } },
+  iron:  { id: 'iron',  kind: 'permanent', cost: 2, color: '#708ca8', stat: { def: 3 } },
+  vital: { id: 'vital', kind: 'permanent', cost: 2, color: '#eb637c', stat: { maxHp: 18 } },
+  keen:  { id: 'keen',  kind: 'temporary', cost: 2, color: '#f09b38', temp: { type: 'damage', value: 36 } },
+  drain: { id: 'drain', kind: 'temporary', cost: 2, color: '#a864bd', temp: { type: 'heal', value: 32 } },
+  flame: { id: 'flame', kind: 'temporary', cost: 3, color: '#e86b38', temp: { type: 'burn', value: 8 } },
+  aegis: { id: 'aegis', kind: 'temporary', cost: 2, color: '#ebd45c', temp: { type: 'shield', value: 36 } }
 };
 
 const CARD_IDS = Object.keys(CARD_DEFS);
 
 // Simple start: a random 6-8 card deck, hand of 3. There is no deck-type
-// choice. Cards are never added. Playing a card permanently raises exactly
-// one stat, and after each battle the player picks 1 of 2 permanent boosts.
+// choice and cards are never added. Permanent cards raise one stat;
+// temporary cards apply one immediate effect. There is no post-battle
+// permanent-stat reward choice.
 const HAND_SIZE = 3;
 
 // Single source of truth for combat pacing. game.js and tools/balance-sim.js
@@ -123,21 +124,19 @@ const BALANCE = {
   kiRegen: 0.72,
   startKi: 2,
   maxKi: 10,
-  enemyHpScale: 0.15,
-  enemyAtkScale: 0.06,
-  bossAtkScale: 0.06,
-  bossHpScale: 0.10,
+  enemyHpScale: 0.12,
+  enemyAtkScale: 0.05,
+  bossAtkScale: 0.05,
+  bossHpScale: 0.08,
   enrageStartSec: 9,
   enragePerSec: 0.04,
   enrageCap: 0.7,
   growthFullCards: 3,
-  growthLateMult: 0.35,
-  // Post-battle 1-of-2 permanent boost amounts (stage = cleared stage count).
-  boostAtk: 7, boostDef: 3, boostHp: 24, boostAspd: 0.14
+  growthLateMult: 0.35
 };
 const STARTER_DECK_MIN = 6;
 const STARTER_DECK_MAX = 8;
-// Weighted random pool. Defense cards (iron/aegis) stay in the pool.
+// Weighted random pool across permanent and temporary cards.
 const STARTER_CARD_POOL = [
   ['blade', 3], ['gale', 2], ['iron', 3], ['vital', 2],
   ['keen', 1], ['drain', 1], ['flame', 1], ['aegis', 2]
@@ -154,15 +153,23 @@ function pickWeightedCard(random) {
 function buildRandomStarterDeckIds(random = Math.random) {
   const size = STARTER_DECK_MIN +
     Math.floor(random() * (STARTER_DECK_MAX - STARTER_DECK_MIN + 1));
-  // Keep a random deck playable: seed one attack card and one defense card,
-  // fill the rest from the weighted pool, then shuffle the order.
-  const attackIds = ['blade', 'keen', 'flame'];
-  const defenseIds = ['iron', 'aegis'];
-  const ids = [
-    attackIds[Math.floor(random() * attackIds.length)],
-    defenseIds[Math.floor(random() * defenseIds.length)]
+  const ids = Array.from({ length: size }, () => pickWeightedCard(random));
+  // Keep the random deck playable and mixed: at least one permanent card,
+  // one temporary card, one attack card, and one defense card.
+  const requirements = [
+    CARD_IDS.filter(id => CARD_DEFS[id].kind === 'permanent'),
+    CARD_IDS.filter(id => CARD_DEFS[id].kind === 'temporary'),
+    ['blade', 'keen', 'flame'],
+    ['iron', 'aegis']
   ];
-  while (ids.length < size) ids.push(pickWeightedCard(random));
+  for (const required of requirements) {
+    if (ids.some(id => required.includes(id))) continue;
+    const replacement = required[Math.floor(random() * required.length)];
+    let replaceAt = ids.findIndex(id => requirements.every(group =>
+      !group.includes(id) || ids.filter(x => group.includes(x)).length > 1));
+    if (replaceAt < 0) replaceAt = Math.floor(random() * ids.length);
+    ids[replaceAt] = replacement;
+  }
   for (let i = ids.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
     [ids[i], ids[j]] = [ids[j], ids[i]];
