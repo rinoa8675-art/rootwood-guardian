@@ -17,11 +17,11 @@ function setLang(newLang) {
 
     if (state.phase === 'battle') {
 
-      const enc = ENCOUNTERS[state.stageIndex];
+      const enc = encounterFor();
 
       const tag = enc.type === 'elite' ? ` [${T().tags.elite}]` : enc.type === 'boss' ? ` [${T().tags.boss}]` : '';
 
-      document.getElementById('stage-banner').textContent = `${state.stageIndex + 1} / ${ENCOUNTERS.length} · ${T().encounters[state.stageIndex]}${tag}`;
+      document.getElementById('stage-banner').textContent = `${stageLabel()}${tag}`;
 
       renderBattleStats();
 
@@ -61,6 +61,10 @@ function applyStaticI18N() {
   document.getElementById('ui-rules').innerHTML = t.rules;
 
   document.getElementById('btn-start').textContent = t.startBtn;
+
+  const toTitleBtn = document.getElementById('btn-to-title');
+  if (toTitleBtn) toTitleBtn.textContent = t.toTitleBtn;
+  renderModeSelect();
 
   document.getElementById('ui-prologue-lbl').textContent = t.prologueLbl;
 
@@ -179,6 +183,52 @@ let worldScroll = 0, scrollSpeed = 14;
 let loreTimerId = null, uxToastTimer = null;
 
 let undoStack = [];
+
+/* ================= MODES ================= */
+let selectedMode = 'scenario';
+function abyssUnlocked() {
+  try { return localStorage.getItem('rootwood_abyss_unlocked') === '1'; } catch (e) { return false; }
+}
+function currentMode() { return (state && state.mode) || selectedMode; }
+function encounterFor(stageIndex) {
+  return getEncounter(currentMode(), stageIndex === undefined ? state.stageIndex : stageIndex);
+}
+function totalStages() { return MODES[currentMode()].stages; }
+function isFinalStage() {
+  return currentMode() !== 'endless' && state.stageIndex >= totalStages() - 1;
+}
+function currentAbyssRule() {
+  return currentMode() === 'abyss' ? abyssRule(state.stageIndex) : {};
+}
+function currentHandSize() { return currentAbyssRule().handSize || HAND_SIZE; }
+function stageLabel(stageIndex) {
+  const t = T(), i = stageIndex === undefined ? state.stageIndex : stageIndex;
+  if (currentMode() === 'endless') return t.endlessStage(i + 1);
+  if (currentMode() === 'abyss') return t.abyssStage(i + 1);
+  return `${i + 1} / ${ENCOUNTERS.length} · ${t.encounters[i]}`;
+}
+function modeRuleText() {
+  const t = T();
+  if (currentMode() === 'endless') {
+    return t.enemyBuffPct(Math.round((endlessEnemyMult(state.stageIndex) - 1) * 100));
+  }
+  if (currentMode() === 'abyss') {
+    return `${t.abyssRules[abyssRule(state.stageIndex).id]} · ` +
+      t.enemyBuffPct(Math.round((abyssEnemyMult(state.stageIndex) - 1) * 100));
+  }
+  return '';
+}
+function renderModeSelect() {
+  const t = T();
+  document.querySelectorAll('[data-mode]').forEach(btn => {
+    const m = btn.getAttribute('data-mode');
+    const locked = m === 'abyss' && !abyssUnlocked();
+    btn.classList.toggle('active', selectedMode === m);
+    btn.classList.toggle('locked', locked);
+    btn.querySelector('.mode-name').textContent = locked ? t.abyssLocked : t.modes[m];
+    btn.querySelector('.mode-desc').textContent = locked ? '' : t.modeDesc[m];
+  });
+}
 
 
 function makeCard(defId) { return { uid: 'c' + (uidCounter++), defId }; }
@@ -343,13 +393,15 @@ function drawRiggedSprite(ctx, img, cx, baseY, w, h, pose = {}) {
   }
 }
 
-function newRun() {
+function newRun(mode) {
+
+  selectedMode = mode || selectedMode;
 
   uidCounter = 1;
 
   state = {
 
-    phase: 'deck-setup', deckSetupConfirmed: false, stageIndex: 0, stones: 25, lastWon: false,
+    mode: selectedMode, phase: 'deck-setup', deckSetupConfirmed: false, stageIndex: 0, stones: 25, lastWon: false,
 
     stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 125, crit: 10, ls: 0 },
 
@@ -613,7 +665,7 @@ function startBattle() {
 
   }
 
-  const enc = ENCOUNTERS[state.stageIndex];
+  const enc = encounterFor();
 
   undoStack = [];
 
@@ -627,6 +679,11 @@ function startBattle() {
 
   state.thorns = 0; state.critDmgBonus = 0;
 
+  const rule = currentAbyssRule();
+  state.kiRegen = BALANCE.kiRegen * (rule.kiRegenMult || 1);
+  if (rule.startHpCapMult) {
+    state.hp = Math.min(state.hp, Math.round(state.stats.maxHp * rule.startHpCapMult));
+  }
   state.ki = Math.min(state.maxKi, BALANCE.startKi);
   state.battleTime = 0; state.cardsPlayedThisBattle = 0; state.enrageWarned = false;
 
@@ -644,20 +701,28 @@ function startBattle() {
   heroAttack = { t: 999, dur: 0.58, hitAt: 0.30, crit: false }; pendingHits = [];
 
 
-  const hpScale = 1 + state.stageIndex * BALANCE.enemyHpScale;
-
-  const atkScale = 1 + state.stageIndex * BALANCE.enemyAtkScale;
+  let hpScale = 1 + state.stageIndex * BALANCE.enemyHpScale;
+  let atkScale = 1 + state.stageIndex * BALANCE.enemyAtkScale;
+  if (currentMode() === 'endless') {
+    hpScale = atkScale = endlessEnemyMult(state.stageIndex);
+  } else if (currentMode() === 'abyss') {
+    // Abyss buff replaces (not stacks on) the scenario stage scaling.
+    hpScale = atkScale = abyssEnemyMult(state.stageIndex);
+  }
+  const bossArt = enc.type === 'boss' ? bossArtFor(currentMode(), state.stageIndex) : null;
+  if (bossArt) ensureArt(bossArt.key);
 
   const heroAnchorX = bW * 0.36;
 
 
   state.heroPoison = 0; state.heroCurseTimer = 0;
 
-  state.enemies = pickEncounterEnemies(enc, state.stageIndex).map((ek, idx) => {
+  state.enemies = pickEncounterEnemies(enc, Math.min(state.stageIndex, 8)).map((ek, idx) => {
 
     const a = ENEMY_ARCHETYPES[ek];
 
-    const maxHp = Math.round(a.hp * (a.kind === 'boss' ? 1 + state.stageIndex * BALANCE.bossHpScale : hpScale));
+    const maxHp = Math.round(a.hp * (a.kind === 'boss' && currentMode() === 'scenario'
+      ? 1 + state.stageIndex * BALANCE.bossHpScale : hpScale));
 
     // Tight, consistent melee distance relative to the hero across all screen widths
 
@@ -669,11 +734,16 @@ function startBattle() {
 
     return {
 
-      id: 'e' + idx, kind: a.kind, role: a.role, behavior: a.behavior, sprite: a.sprite, tint: a.tint || 0, motion: a.motion || 'stalk', reward: a.reward || 0,
+      id: 'e' + idx, kind: a.kind, role: a.role, behavior: a.behavior,
+      sprite: (a.kind === 'boss' && bossArt) ? bossArt.key : a.sprite,
+      bossHue: (a.kind === 'boss' && bossArt) ? bossArt.hue : 0,
+      bossNo: (a.kind === 'boss' && bossArt) ? bossArt.no : 0,
+      tint: a.tint || 0, motion: a.motion || 'stalk', reward: a.reward || 0,
 
       maxHp, hp: maxHp,
 
-      atk: Math.round(a.atk * (a.kind === 'boss' ? 1 + state.stageIndex * BALANCE.bossAtkScale : atkScale)),
+      atk: Math.round(a.atk * (a.kind === 'boss' && currentMode() === 'scenario'
+        ? 1 + state.stageIndex * BALANCE.bossAtkScale : atkScale)),
 
       aspd: a.aspd, def: a.def, size: a.size,
 
@@ -695,21 +765,23 @@ function startBattle() {
 
   state.hand = []; state.discardPile = []; state.paidDrawsThisBattle = 0;
 
-  drawCards(HAND_SIZE);
+  drawCards(currentHandSize());
 
 
   const tag = enc.type === 'elite' ? ` [${T().tags.elite}]` : enc.type === 'boss' ? ` [${T().tags.boss}]` : '';
 
   document.getElementById('battle-stones').textContent = state.stones;
 
-  document.getElementById('stage-banner').textContent = `${state.stageIndex + 1} / ${ENCOUNTERS.length} · ${T().encounters[state.stageIndex]}${tag}`;
+  document.getElementById('stage-banner').textContent = `${stageLabel()}${tag}`;
+  const ruleText = modeRuleText();
+  if (ruleText) showToast(ruleText, 2600);
 
   document.getElementById('wave-toast').classList.remove('show');
 
   document.getElementById('lore-quote-bar').classList.remove('show');
 
 
-  const lead = state.enemies.find(e => T().bossLore[e.kind]);
+  const lead = currentMode() === 'scenario' ? state.enemies.find(e => T().bossLore[e.kind]) : null;
 
   if (lead) showLoreQuote(T().enemies[lead.kind], T().bossLore[lead.kind].appear, 4400);
 
@@ -735,7 +807,7 @@ function drawCards(count) {
 
   for (let i = 0; i < count; i++) {
 
-    if (state.hand.length >= HAND_SIZE) break;
+    if (state.hand.length >= currentHandSize()) break;
 
     if (state.drawPile.length === 0) {
 
@@ -756,7 +828,8 @@ function drawCards(count) {
 }
 
 function paidDrawCost() {
-  return BALANCE.drawCostBase + (state.paidDrawsThisBattle || 0) * BALANCE.drawCostStep;
+  const base = BALANCE.drawCostBase + (state.paidDrawsThisBattle || 0) * BALANCE.drawCostStep;
+  return base * (currentAbyssRule().paidDrawMult || 1);
 }
 
 // Paid draw: the only stone-based way to get a new card. Cost rises by
@@ -766,7 +839,7 @@ function paidDraw() {
 
   if (!state || !state.battleActive || state.waveCleared) return;
 
-  if (state.hand.length >= HAND_SIZE) return;
+  if (state.hand.length >= currentHandSize()) return;
 
   const cost = paidDrawCost();
 
@@ -790,7 +863,7 @@ function renderPaidDrawBtn() {
 
   if (!btn || !state) return;
 
-  const t = T(), full = state.hand.length >= HAND_SIZE, cost = paidDrawCost();
+  const t = T(), full = state.hand.length >= currentHandSize(), cost = paidDrawCost();
 
   btn.textContent = full ? t.drawBtnFull : t.drawBtn(cost);
 
@@ -838,7 +911,7 @@ function applyStatBoost(rawStatObj) {
   // Anti-stall: after the first growthFullCards plays of a battle, permanent
   // gains shrink, so dragging a fight out cannot out-grow a fast clear.
   const late = (state.cardsPlayedThisBattle || 0) > BALANCE.growthFullCards;
-  const mult = late ? BALANCE.growthLateMult : 1;
+  const mult = (late ? BALANCE.growthLateMult : 1) * (currentAbyssRule().growthMult || 1);
   const statObj = {};
   for (const k of Object.keys(rawStatObj)) {
     statObj[k] = k === 'aspd'
@@ -875,7 +948,11 @@ function applyStatBoost(rawStatObj) {
 
 function applyTemporaryCard(def) {
   const pos = getHeroPos();
-  const { type, value } = def.temp;
+  const { type } = def.temp;
+  const rule = currentAbyssRule();
+  let value = def.temp.value;
+  if (type !== 'draw') value = Math.max(1, Math.round(value * (rule.tempMult || 1)));
+  if (type === 'shield') value = Math.max(1, Math.round(value * (rule.shieldMult || 1)));
   if (type === 'damage') {
     const target = getAliveEnemies()[0];
     if (target) dealDamageToEnemy(target, value, false);
@@ -1225,7 +1302,7 @@ function checkBattleEnd() {
 
     state.waveCleared = true; state.battleActive = false;
 
-    const enc = ENCOUNTERS[state.stageIndex];
+    const enc = encounterFor();
 
     state.stones += enc.stones;
 
@@ -1236,11 +1313,11 @@ function checkBattleEnd() {
 
     const toast = document.getElementById('wave-toast');
 
-    toast.textContent = state.stageIndex === ENCOUNTERS.length - 1 ? T().bossWin : T().waveWin(enc.stones);
+    toast.textContent = enc.type === 'boss' ? T().bossWin : T().waveWin(enc.stones);
 
     toast.classList.add('show');
 
-    const defeated = state.enemies.find(e => T().bossLore[e.kind]);
+    const defeated = currentMode() === 'scenario' ? state.enemies.find(e => T().bossLore[e.kind]) : null;
 
     if (defeated) showLoreQuote(T().enemies[defeated.kind], T().bossLore[defeated.kind].defeat, 2400);
 
@@ -1251,7 +1328,7 @@ function checkBattleEnd() {
 
       toast.classList.remove('show');
 
-      if (state.stageIndex >= ENCOUNTERS.length - 1) showEndScreen(true);
+      if (isFinalStage()) showEndScreen(true);
 
       else enterPrepPhase();
 
@@ -1263,7 +1340,7 @@ function checkBattleEnd() {
 
 
 function battleEnrageMult() {
-  const over = (state.battleTime || 0) - BALANCE.enrageStartSec;
+  const over = (state.battleTime || 0) - (currentAbyssRule().enrageStartSec || BALANCE.enrageStartSec);
   if (over <= 0) return 1;
   return 1 + Math.min(BALANCE.enrageCap, over * BALANCE.enragePerSec);
 }
@@ -1292,7 +1369,7 @@ function battleLoop(ts) {
       updatePendingHits(dt);
 
       state.battleTime = (state.battleTime || 0) + dt;
-      if (!state.enrageWarned && state.battleTime > BALANCE.enrageStartSec) {
+      if (!state.enrageWarned && state.battleTime > (currentAbyssRule().enrageStartSec || BALANCE.enrageStartSec)) {
         state.enrageWarned = true;
         showToast(T().enrageWarn, 2200);
       }
@@ -1321,7 +1398,7 @@ function battleLoop(ts) {
 
           const isCrit = Math.random() * 100 < Math.min(100, state.stats.crit);
 
-          const rawAtk = state.stats.atk * (pierce ? 1.4 : 1.0) * (isCrit ? (1.75 + state.critDmgBonus) : 1.0);
+          const rawAtk = state.stats.atk * (currentAbyssRule().heroAtkMult || 1) * (pierce ? 1.4 : 1.0) * (isCrit ? (1.75 + state.critDmgBonus) : 1.0);
 
           const finalDmg = Math.max(1, Math.round(rawAtk - (pierce ? 0 : target.def)));
 
@@ -1642,8 +1719,17 @@ function makeSilhouetteCanvas(img, tintColor) {
   return c;
 }
 
+function ensureArt(key) {
+  if (!key || ART[key]) return;
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => { ART_READY[key] = true; };
+  img.src = ART_PATHS[key];
+  ART[key] = img;
+}
+
 const ART_PRELOAD_PROMISE = Promise.all(
-  Object.keys(ART_PATHS).map(k => new Promise(resolve => {
+  Object.keys(ART_PATHS).filter(k => !/^boss\d\d$/.test(k)).map(k => new Promise(resolve => {
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
@@ -1671,6 +1757,7 @@ const ART_PRELOAD_PROMISE = Promise.all(
   }))
 );
 
+let bgHue = 0, bgTint = null;
 function drawIllustratedBg(ctx, w, h, t, biome, ws) {
 
   const key = 'bg' + biome;
@@ -1706,6 +1793,7 @@ function drawIllustratedBg(ctx, w, h, t, biome, ws) {
     const flipped = Math.abs(idx) % 2 === 1;
 
     ctx.save();
+    if (bgHue) ctx.filter = `hue-rotate(${bgHue}deg) saturate(1.12)`;
 
     if (flipped) {
 
@@ -1738,6 +1826,8 @@ function drawIllustratedBg(ctx, w, h, t, biome, ws) {
   ctx.fillRect(0, h * 0.72, w, h * 0.28);
 
 
+  if (bgTint) { ctx.fillStyle = bgTint; ctx.fillRect(0, 0, w, h); }
+
   const moteCol = biome === 0 ? 'rgba(180,255,220,0.52)' : biome === 1 ? 'rgba(255,222,150,0.52)' : 'rgba(255,214,140,0.56)';
 
   for (let i = 0; i < 11; i++) {
@@ -1759,7 +1849,9 @@ function drawIllustratedBg(ctx, w, h, t, biome, ws) {
 
 function drawBiomeBg(ctx, w, h, t, stageIdx) {
 
-  const biome = stageIdx <= 2 ? 0 : (stageIdx <= 5 ? 1 : 2);
+  const pal = stageBg(state ? currentMode() : 'scenario', stageIdx);
+  bgHue = pal.hue; bgTint = pal.tint;
+  const biome = pal.biome;
 
   if (biome !== lastBiome) { prevBiome = lastBiome; lastBiome = biome; biomeFade = 0; }
 
@@ -2082,7 +2174,7 @@ function drawHero(ctx, x, y, t) {
       ctx.strokeStyle = 'rgba(235,212,92,0.72)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(x, y + 3 - drawH * 0.48, drawW * 0.46, drawH * 0.52, 0, 0, Math.PI * 2); ctx.stroke();
     }
-    const biome = state ? (state.stageIndex <= 2 ? 0 : state.stageIndex <= 5 ? 1 : 2) : 0;
+    const biome = state ? stageBg(currentMode(), state.stageIndex).biome : 0;
     ctx.shadowColor = biome === 0 ? 'rgba(130,245,200,0.28)' : biome === 1 ? 'rgba(255,198,110,0.34)' : 'rgba(220,175,255,0.28)';
     ctx.shadowBlur = 10;
     const heroPose = {
@@ -2310,7 +2402,8 @@ function drawEnemy(ctx, e, x, y, t) {
     ctx.globalAlpha = deathAlpha;
     if (e.role === 'boss') { ctx.shadowColor = 'rgba(255,112,68,0.34)'; ctx.shadowBlur = 14; }
     else if (e.role === 'elite') { ctx.shadowColor = 'rgba(218,52,66,0.28)'; ctx.shadowBlur = 10; }
-    if (e.tint) ctx.filter = `hue-rotate(${e.tint}deg) saturate(1.15)`;
+    const hueDeg = e.tint || e.bossHue || 0;
+    if (hueDeg) ctx.filter = `hue-rotate(${hueDeg}deg) saturate(1.15)`;
     const deathP = e.dead ? 1 - Math.max(0, e.deathTimer || 0) / DEATH_DUR : 0;
     const enemyPose = {
       sx, sy,
@@ -2341,7 +2434,7 @@ function drawEnemy(ctx, e, x, y, t) {
     ctx.fillStyle = '#e8566d'; ctx.beginPath(); ctx.roundRect(x - barW * 0.5 + 1, barY + 1, (barW - 2) * (e.hp / e.maxHp), 3, 1.5); ctx.fill();
     if (e.shieldHp > 0) { ctx.fillStyle = '#7cc7ff'; ctx.fillRect(x - barW * 0.5, barY - 3, barW * Math.min(1, e.shieldHp / (e.maxHp * 0.22)), 2); }
     ctx.font = '700 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.fillText((T().enemies[e.kind] || e.kind), x, barY - 6);
+    ctx.fillText(e.bossNo ? T().bossName(e.bossNo) : (T().enemies[e.kind] || e.kind), x, barY - 6);
 
     return;
 
@@ -2834,11 +2927,15 @@ function drawNodeMap() {
   ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
 
 
-  const coords = ENCOUNTERS.map((_, i) => ({
+  const nodeTotal = currentMode() === 'endless' ? 9 : totalStages();
+  const nodeStart = currentMode() === 'endless' ? Math.max(0, state.stageIndex - 2) : 0;
+  const nodeEncs = Array.from({ length: nodeTotal }, (_, k) => encounterFor(nodeStart + k));
 
-    x: 34 + (i / (ENCOUNTERS.length - 1)) * (w - 68),
+  const coords = nodeEncs.map((_, i) => ({
 
-    y: h * [0.68, 0.34, 0.62, 0.30, 0.66, 0.34, 0.64, 0.34, 0.50][i]
+    x: 34 + (i / (nodeTotal - 1)) * (w - 68),
+
+    y: h * [0.68, 0.34, 0.62, 0.30, 0.66, 0.34, 0.64, 0.34, 0.50, 0.50][i % 10]
 
   }));
 
@@ -2846,7 +2943,7 @@ function drawNodeMap() {
 
     ctx.save();
 
-    ctx.strokeStyle = i < state.stageIndex ? '#5fd4a8' : 'rgba(255,255,255,0.22)';
+    ctx.strokeStyle = (nodeStart + i) < state.stageIndex ? '#5fd4a8' : 'rgba(255,255,255,0.22)';
 
     ctx.lineWidth = 2; ctx.setLineDash([4, 5]);
 
@@ -2856,11 +2953,12 @@ function drawNodeMap() {
 
   }
 
-  ENCOUNTERS.forEach((enc, i) => {
+  nodeEncs.forEach((enc, i) => {
 
     const { x, y } = coords[i];
 
-    const done = i < state.stageIndex, curr = i === state.stageIndex, r = enc.type === 'boss' ? 15 : 12;
+    const stageNo = nodeStart + i;
+    const done = stageNo < state.stageIndex, curr = stageNo === state.stageIndex, r = enc.type === 'boss' ? 15 : 12;
 
     if (curr) {
 
@@ -2882,7 +2980,7 @@ function drawNodeMap() {
 
     ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
 
-    ctx.fillText(enc.type === 'boss' ? '♛' : enc.type === 'elite' ? '★' : enc.type === 'event' ? '?' : (i + 1), x, y + 0.5);
+    ctx.fillText(enc.type === 'boss' ? '♛' : enc.type === 'elite' ? '★' : enc.type === 'event' ? '?' : (stageNo + 1), x, y + 0.5);
 
   });
 
@@ -2895,7 +2993,7 @@ function enterPrepPhase() {
 
   state.phase = 'prep';
 
-  const cleared = ENCOUNTERS[state.stageIndex];
+  const cleared = encounterFor();
 
   state.stageIndex++;
 
@@ -2907,7 +3005,7 @@ function enterPrepPhase() {
 
   state.routeChoice = 'std'; undoStack = [];
 
-  state.storyStageKey = T().story[state.stageIndex] ? state.stageIndex : null;
+  state.storyStageKey = (currentMode() === 'scenario' && T().story[state.stageIndex]) ? state.stageIndex : null;
 
   state.storyResolvedText = '';
 
@@ -2961,13 +3059,15 @@ function renderPrep() {
   }
 
 
-  const nextEnc = ENCOUNTERS[state.stageIndex];
+  const nextEnc = encounterFor();
 
   const tag = nextEnc.type === 'elite' ? ` [${t.tags.elite}]` : nextEnc.type === 'boss' ? ` [${t.tags.boss}]` : '';
 
-  const tacticKey = nextEnc.type === 'boss' ? 'boss' : nextEnc.type === 'elite' ? 'elite' : nextEnc.enemies.length >= 2 ? 'swarm' : (nextEnc.enemies[0] === 'turtle' ? 'tank' : 'heavy');
+  const tacticKey = nextEnc.type === 'boss' ? 'boss' : nextEnc.type === 'elite' ? 'elite' : nextEnc.count >= 3 ? 'swarm' : 'heavy';
 
-  document.getElementById('prep-sub').innerHTML = `${t.prepPrefix} · <span>${state.stageIndex + 1} / ${ENCOUNTERS.length} ${t.encounters[state.stageIndex]}${tag}</span><span class="tactic-tag">◈ ${t.tactics[tacticKey]}</span>`;
+  const ruleText = modeRuleText();
+  document.getElementById('prep-sub').innerHTML = `${t.prepPrefix} · <span>${stageLabel()}${tag}</span><span class="tactic-tag">◈ ${t.tactics[tacticKey]}</span>` +
+    (ruleText ? `<span class="tactic-tag">${ruleText}</span>` : '');
 
 
   // Branching 3-way route choices before final boss
@@ -2976,7 +3076,7 @@ function renderPrep() {
 
   if (routeBar) {
 
-    if (state.stageIndex < ENCOUNTERS.length - 1) {
+    if (currentMode() === 'scenario' && state.stageIndex < ENCOUNTERS.length - 1) {
 
       routeBar.style.display = 'grid';
 
@@ -3223,19 +3323,39 @@ function showEndScreen(won) {
 
   state.phase = 'end'; state.lastWon = won;
 
-  const t = T();
+  const t = T(), mode = currentMode();
 
   const title = document.getElementById('end-title');
 
-  title.textContent = won ? t.endWinTitle : t.endLossTitle;
+  title.textContent = won ? (mode === 'abyss' ? t.abyssWinTitle : t.endWinTitle) : t.endLossTitle;
 
   title.className = 'end-title ' + (won ? 'win' : 'loss');
 
-  const stIdx = Math.min(state.stageIndex, ENCOUNTERS.length - 1);
+  let sub, epilogue = won ? t.endWinEpilogue : t.endLossEpilogue;
+  if (mode === 'endless') {
+    let best = 0;
+    try {
+      best = Number(localStorage.getItem('rootwood_endless_best') || 0);
+      if (state.stageIndex + 1 > best) {
+        best = state.stageIndex + 1;
+        localStorage.setItem('rootwood_endless_best', String(best));
+      }
+    } catch (e) {}
+    sub = t.endlessEndSub(state.stageIndex + 1);
+    epilogue = t.endlessBest(best);
+  } else if (mode === 'abyss') {
+    sub = won ? t.abyssWinSub : t.endLossSub(state.stageIndex + 1, t.abyssStage(state.stageIndex + 1));
+  } else {
+    const stIdx = Math.min(state.stageIndex, ENCOUNTERS.length - 1);
+    sub = won ? t.endWinSub : t.endLossSub(stIdx + 1, t.encounters[stIdx]);
+    if (won && !abyssUnlocked()) {
+      try { localStorage.setItem('rootwood_abyss_unlocked', '1'); } catch (e) {}
+      epilogue += ' ' + t.abyssUnlockedMsg;
+    }
+  }
+  document.getElementById('end-sub').textContent = sub;
 
-  document.getElementById('end-sub').textContent = won ? t.endWinSub : t.endLossSub(stIdx + 1, t.encounters[stIdx]);
-
-  document.getElementById('end-epilogue').textContent = won ? t.endWinEpilogue : t.endLossEpilogue;
+  document.getElementById('end-epilogue').textContent = epilogue;
 
   const g = state.grown, eg = t.endGrown;
 
@@ -3332,7 +3452,19 @@ document.querySelectorAll('.lang-btn').forEach(btn => {
 
 });
 
-document.getElementById('btn-start').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playCard(2); document.getElementById('prologue-modal').classList.add('active'); });
+document.querySelectorAll('[data-mode]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const m = btn.getAttribute('data-mode');
+    if (m === 'abyss' && !abyssUnlocked()) { showToast(T().abyssLocked, 2200); return; }
+    AudioEngine.init(); AudioEngine.playCard(1);
+    selectedMode = m; renderModeSelect();
+  });
+});
+document.getElementById('btn-start').addEventListener('click', () => {
+  AudioEngine.init(); AudioEngine.playCard(2);
+  if (selectedMode === 'scenario') document.getElementById('prologue-modal').classList.add('active');
+  else { tryLockLandscape(); newRun(selectedMode); }
+});
 
 document.getElementById('btn-prologue-go').addEventListener('click', closePrologueAndStart);
 
@@ -3340,7 +3472,11 @@ document.getElementById('btn-prologue-skip').addEventListener('click', closeProl
 
 document.getElementById('prologue-modal').addEventListener('click', e => { if (e.target.id === 'prologue-modal') closePrologueAndStart(); });
 
-document.getElementById('btn-restart').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playCard(2); newRun(); });
+document.getElementById('btn-restart').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playCard(2); newRun(currentMode()); });
+document.getElementById('btn-to-title').addEventListener('click', () => {
+  AudioEngine.init(); AudioEngine.playCard(1);
+  state = null; renderModeSelect(); showScreen('title');
+});
 
 document.getElementById('btn-deck-setup-confirm').addEventListener('click', () => { if (state.deck.length === 0) { renderDeckSetup(); return; } AudioEngine.init(); AudioEngine.playCard(2); tryLockLandscape(); state.deckSetupConfirmed = true; startBattle(); });
 
@@ -3383,7 +3519,7 @@ document.getElementById('btn-next-battle').addEventListener('click', () => {
 
   AudioEngine.init();
 
-  if (state.stageIndex < ENCOUNTERS.length - 1) {
+  if (currentMode() === 'scenario' && state.stageIndex < ENCOUNTERS.length - 1) {
 
     if (state.routeChoice === 'elite') {
 

@@ -16,6 +16,30 @@ const I18N = {
     rules: '랜덤 덱 6~8장 · 영구 카드 / 일시 카드',
 
     startBtn: '게임 시작',
+    modes: { scenario: '시나리오', endless: '무한도전', abyss: '심연' },
+    modeDesc: {
+      scenario: '9단계 이야기 · 단계마다 배경 변화',
+      endless: '끝없음 · 단계마다 적 +8% · 5단계마다 보스',
+      abyss: '10단계 · 아군 패널티 + 적 버프'
+    },
+    abyssLocked: '심연 🔒 시나리오 엔딩 후 열림',
+    abyssUnlockedMsg: '심연 모드가 열렸습니다!',
+    endlessStage: n => `무한도전 ${n}단계`,
+    abyssStage: n => `심연 ${n} / 10단계`,
+    enemyBuffPct: p => `적 +${p}%`,
+    bossName: n => `보스 ${n}`,
+    endlessBest: n => `무한도전 최고 기록: ${n}단계`,
+    endlessEndSub: n => `무한도전 ${n}단계에서 쓰러졌습니다.`,
+    abyssWinTitle: '심연 정복!',
+    abyssWinSub: '심연 10단계를 모두 돌파했습니다.',
+    toTitleBtn: '모드 선택으로',
+    abyssRules: {
+      kiSlow: '기 회복 -15%', tempWeak: '일시 카드 효과 -30%',
+      growthWeak: '영구 상승 -30%', hpCap: '전투 시작 체력 최대 85%',
+      drawPricey: '카드 뽑기 가격 2배', enrageFast: '적 분노 6초부터',
+      handSmall: '손패 4장', shieldWeak: '보호막 효과 -50%',
+      atkWeak: '기본 공격 -15%', abyssCore: '기 회복·영구 상승 -25%'
+    },
 
     prologueLbl: '서장 · 뿌리숲의 밤',
 
@@ -322,6 +346,30 @@ const I18N = {
     rules: 'Random 6-8 card deck · permanent / temporary cards',
 
     startBtn: 'Start Run',
+    modes: { scenario: 'Scenario', endless: 'Endless', abyss: 'Abyss' },
+    modeDesc: {
+      scenario: '9-stage story · new backdrop each stage',
+      endless: 'Endless · enemies +8% per stage · boss every 5',
+      abyss: '10 stages · ally penalty + enemy buff'
+    },
+    abyssLocked: 'Abyss 🔒 clear the scenario ending',
+    abyssUnlockedMsg: 'Abyss mode unlocked!',
+    endlessStage: n => `Endless stage ${n}`,
+    abyssStage: n => `Abyss ${n} / 10`,
+    enemyBuffPct: p => `Enemies +${p}%`,
+    bossName: n => `Boss ${n}`,
+    endlessBest: n => `Endless best: stage ${n}`,
+    endlessEndSub: n => `You fell at endless stage ${n}.`,
+    abyssWinTitle: 'Abyss Conquered!',
+    abyssWinSub: 'You cleared all 10 abyss stages.',
+    toTitleBtn: 'Mode Select',
+    abyssRules: {
+      kiSlow: 'Ki regen -15%', tempWeak: 'Temporary cards -30%',
+      growthWeak: 'Permanent gains -30%', hpCap: 'Battle start HP capped at 85%',
+      drawPricey: 'Paid draw costs double', enrageFast: 'Enemy enrage from 6s',
+      handSmall: 'Hand size 4', shieldWeak: 'Shield effect -50%',
+      atkWeak: 'Basic attack -15%', abyssCore: 'Ki regen & permanent gains -25%'
+    },
 
     prologueLbl: 'PROLOGUE · NIGHT OF THE ROOTWOOD',
 
@@ -628,6 +676,30 @@ const I18N = {
     rules: '随机6~8张卡组 · 永久卡 / 临时卡',
 
     startBtn: '开始游戏',
+    modes: { scenario: '剧情', endless: '无尽挑战', abyss: '深渊' },
+    modeDesc: {
+      scenario: '9阶段故事 · 每阶段背景变化',
+      endless: '无尽 · 每阶段敌人+8% · 每5阶段首领',
+      abyss: '10阶段 · 友军惩罚 + 敌人增益'
+    },
+    abyssLocked: '深渊 🔒 通关剧情后开启',
+    abyssUnlockedMsg: '深渊模式已开启！',
+    endlessStage: n => `无尽挑战 第${n}阶段`,
+    abyssStage: n => `深渊 ${n} / 10阶段`,
+    enemyBuffPct: p => `敌人 +${p}%`,
+    bossName: n => `首领 ${n}`,
+    endlessBest: n => `无尽挑战最高纪录：第${n}阶段`,
+    endlessEndSub: n => `倒在无尽挑战第${n}阶段。`,
+    abyssWinTitle: '征服深渊！',
+    abyssWinSub: '已突破深渊全部10阶段。',
+    toTitleBtn: '模式选择',
+    abyssRules: {
+      kiSlow: '气恢复 -15%', tempWeak: '临时卡效果 -30%',
+      growthWeak: '永久提升 -30%', hpCap: '战斗开始体力上限85%',
+      drawPricey: '抽卡价格翻倍', enrageFast: '敌人6秒起狂怒',
+      handSmall: '手牌4张', shieldWeak: '护盾效果 -50%',
+      atkWeak: '基础攻击 -15%', abyssCore: '气恢复与永久提升 -25%'
+    },
 
     prologueLbl: '序章 · 根林之夜',
 

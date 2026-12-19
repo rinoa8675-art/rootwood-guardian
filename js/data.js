@@ -62,6 +62,14 @@ const ART_PATHS = {
   mob_elderroot: './assets/mobs/elderroot.png'
 };
 
+// 50 pre-made boss illustrations (assets/bosses/boss01..50.webp, built by
+// tools/make_bosses.py). Bosses past the 50th reuse them with a hue rotate.
+const BOSS_ART_COUNT = 50;
+for (let i = 1; i <= BOSS_ART_COUNT; i++) {
+  ART_PATHS['boss' + String(i).padStart(2, '0')] =
+    './assets/bosses/boss' + String(i).padStart(2, '0') + '.webp';
+}
+
 const RARITY_COST = { common: [20, 50], rare: [28, 68], epic: [38, 88], legendary: [52, 115] };
 
 /* ================= CLEAN VECTOR ICONS ================= */
@@ -346,4 +354,122 @@ function applyStoryChoice(stageIdx, choiceIdx) {
 
   return '';
 
+}
+
+
+/* ================= MODES: SCENARIO / ENDLESS / ABYSS ================= */
+// Scenario: the 9-stage story. Endless: infinite stages, enemies grow a
+// fixed % every stage and a boss appears every 5th stage. Abyss: 10 stages
+// unlocked by the scenario ending; each stage adds an ally penalty rule
+// plus a fixed enemy buff.
+const MODES = {
+  scenario: { stages: 9 },
+  endless: { stages: Infinity, enemyGrowth: 0.08, bossEvery: 5 },
+  abyss: { stages: 10, enemyBuffPerStage: 0.08 }
+};
+
+// Abyss ally penalties, one per stage (enemy buff is separate, see
+// abyssEnemyMult). Only the listed knob is penalised each stage.
+const ABYSS_RULES = [
+  { id: 'kiSlow',     kiRegenMult: 0.85 },
+  { id: 'tempWeak',   tempMult: 0.7 },
+  { id: 'growthWeak', growthMult: 0.7 },
+  { id: 'hpCap',      startHpCapMult: 0.85 },
+  { id: 'drawPricey', paidDrawMult: 2 },
+  { id: 'enrageFast', enrageStartSec: 6 },
+  { id: 'handSmall',  handSize: 4 },
+  { id: 'shieldWeak', shieldMult: 0.5 },
+  { id: 'atkWeak',    heroAtkMult: 0.85 },
+  { id: 'abyssCore',  kiRegenMult: 0.75, growthMult: 0.75 }
+];
+function abyssRule(stageIndex) {
+  return ABYSS_RULES[Math.min(stageIndex, ABYSS_RULES.length - 1)];
+}
+// Enemy buff in abyss: +8% compounding per stage (stage 1 = x1.08).
+function abyssEnemyMult(stageIndex) {
+  return Math.pow(1 + MODES.abyss.enemyBuffPerStage, stageIndex + 1);
+}
+// Endless enemies: +8% compounding per stage (stage 1 = x1.00).
+function endlessEnemyMult(stageIndex) {
+  return Math.pow(1 + MODES.endless.enemyGrowth, stageIndex);
+}
+
+function getEncounter(mode, stageIndex) {
+  if (mode === 'scenario') return ENCOUNTERS[stageIndex];
+  if (mode === 'endless') {
+    const n = stageIndex + 1;
+    if (n % MODES.endless.bossEvery === 0) {
+      return { type: 'boss', stones: 70 + stageIndex * 4, count: 3, enemies: ['boss'] };
+    }
+    if (n % MODES.endless.bossEvery === 3) {
+      return { type: 'elite', stones: 55 + stageIndex * 3, count: 2, enemies: ['sentinel'] };
+    }
+    return { type: 'normal', stones: 34 + stageIndex * 3,
+             count: stageIndex >= 9 ? 3 : 2, enemies: ['goblin'] };
+  }
+  // abyss: 10 stages, elite at 3/7, boss at 5/10
+  const n = stageIndex + 1;
+  if (n === 5 || n === 10) return { type: 'boss', stones: 90 + stageIndex * 6, count: 3, enemies: ['boss'] };
+  if (n === 3 || n === 7) return { type: 'elite', stones: 70 + stageIndex * 4, count: 2, enemies: ['sentinel'] };
+  return { type: 'normal', stones: 44 + stageIndex * 4, count: 3, enemies: ['wolf'] };
+}
+
+// Which pre-made boss illustration (and hue cycle past 50) a boss uses.
+function bossArtFor(mode, stageIndex) {
+  if (mode === 'endless') {
+    const bossNo = Math.floor(stageIndex / MODES.endless.bossEvery); // 0-based
+    return { key: 'boss' + String((bossNo % BOSS_ART_COUNT) + 1).padStart(2, '0'),
+             hue: (Math.floor(bossNo / BOSS_ART_COUNT) * 47) % 360, no: bossNo + 1 };
+  }
+  if (mode === 'abyss') {
+    const no = stageIndex >= 9 ? 50 : 41;
+    return { key: 'boss' + String(no).padStart(2, '0'), hue: 265, no };
+  }
+  return null; // scenario keeps the original boss art
+}
+
+// Per-stage background palette: base biome image + hue rotate + tint wash,
+// so every scenario stage (and endless/abyss stage) looks different.
+const STAGE_BG = {
+  scenario: [
+    { biome: 0, hue: 0,   tint: 'rgba(60,180,140,0.10)' },
+    { biome: 0, hue: -28, tint: 'rgba(20,70,60,0.28)' },
+    { biome: 0, hue: 42,  tint: 'rgba(120,170,220,0.22)' },
+    { biome: 1, hue: 18,  tint: 'rgba(255,190,90,0.16)' },
+    { biome: 1, hue: -18, tint: 'rgba(190,90,50,0.20)' },
+    { biome: 1, hue: -52, tint: 'rgba(160,40,50,0.26)' },
+    { biome: 2, hue: 30,  tint: 'rgba(90,110,220,0.24)' },
+    { biome: 2, hue: -34, tint: 'rgba(70,30,110,0.34)' },
+    { biome: 2, hue: -70, tint: 'rgba(150,20,40,0.36)' }
+  ],
+  endless: [
+    { biome: 0, hue: 0,   tint: 'rgba(60,180,140,0.10)' },
+    { biome: 1, hue: 24,  tint: 'rgba(255,190,90,0.16)' },
+    { biome: 2, hue: 40,  tint: 'rgba(90,110,220,0.22)' },
+    { biome: 0, hue: 70,  tint: 'rgba(80,200,220,0.18)' },
+    { biome: 1, hue: -40, tint: 'rgba(200,60,60,0.24)' },
+    { biome: 2, hue: -30, tint: 'rgba(120,50,180,0.26)' },
+    { biome: 0, hue: -45, tint: 'rgba(30,110,90,0.26)' },
+    { biome: 1, hue: 55,  tint: 'rgba(255,220,120,0.18)' },
+    { biome: 2, hue: 80,  tint: 'rgba(60,200,190,0.20)' },
+    { biome: 0, hue: 120, tint: 'rgba(150,120,255,0.22)' },
+    { biome: 1, hue: -75, tint: 'rgba(180,40,90,0.26)' },
+    { biome: 2, hue: -80, tint: 'rgba(40,30,90,0.34)' }
+  ],
+  abyss: [
+    { biome: 2, hue: -40, tint: 'rgba(50,20,90,0.38)' },
+    { biome: 2, hue: -58, tint: 'rgba(70,15,80,0.42)' },
+    { biome: 1, hue: -70, tint: 'rgba(90,20,60,0.42)' },
+    { biome: 2, hue: 24,  tint: 'rgba(20,40,110,0.44)' },
+    { biome: 2, hue: -85, tint: 'rgba(120,15,45,0.46)' },
+    { biome: 0, hue: -60, tint: 'rgba(15,60,70,0.46)' },
+    { biome: 2, hue: 60,  tint: 'rgba(30,20,120,0.48)' },
+    { biome: 1, hue: -95, tint: 'rgba(110,25,25,0.48)' },
+    { biome: 2, hue: -110, tint: 'rgba(80,10,90,0.52)' },
+    { biome: 2, hue: -135, tint: 'rgba(140,10,30,0.55)' }
+  ]
+};
+function stageBg(mode, stageIndex) {
+  const list = STAGE_BG[mode] || STAGE_BG.scenario;
+  return list[stageIndex % list.length];
 }

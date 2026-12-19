@@ -922,3 +922,17 @@ html.force-landscape .card-desc { font-size: 8px; }
 html.force-landscape .hand-row { min-height: 84px; max-height: 88px; }
 html.force-landscape .hand-row .game-card { flex: 0 0 84px; width: 84px; max-width: 84px; height: 80px; min-height: 80px; }
 html.force-landscape .paid-draw-btn { width: 72px; height: 80px; }
+
+/* Mode select (scenario / endless / abyss) */
+.mode-select { display: flex; gap: 8px; justify-content: center; margin: 10px 0 12px; flex-wrap: wrap; }
+.mode-btn { display: flex; flex-direction: column; gap: 2px; align-items: center; flex: 1 1 0; min-width: 0; padding: 9px 12px; border-radius: 12px; border: 2px solid rgba(142,242,203,.25); background: rgba(14,24,28,.88); color: #e8f2ec; cursor: pointer; }
+.mode-btn .mode-name { font-size: 15px; font-weight: 800; }
+.mode-btn .mode-desc { font-size: 10.5px; opacity: .78; line-height: 1.35; }
+.mode-btn.active { border-color: #ffd966; background: rgba(46,38,18,.95); box-shadow: 0 0 0 2px rgba(255,217,102,.35); }
+.mode-btn.locked { opacity: .55; }
+@media (max-height: 500px) {
+  .mode-select { margin: 6px 0 8px; }
+  .mode-btn { min-width: 104px; padding: 6px 8px; }
+  .mode-btn .mode-name { font-size: 13px; }
+  .mode-btn .mode-desc { font-size: 9.5px; }
+}
