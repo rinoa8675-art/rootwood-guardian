@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>뿌리숲의 수호자 — Rootwood Guardian</title>
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- TITLE SCREEN -->
+  <section id="screen-title" class="screen active">
+    <canvas id="title-canvas"></canvas>
+    <div class="title-lang-wrap">
+      <div class="lang-switch" data-lang-switch>
+        <button class="lang-btn" data-lang="ko">한국어</button>
+        <button class="lang-btn" data-lang="en">EN</button>
+        <button class="lang-btn" data-lang="zh">中文</button>
+      </div>
+      <button id="btn-title-mute" class="icon-btn" title="Mute">🔊</button>
+    </div>
+    <div class="title-card">
+      <div class="title-sub" id="ui-subtitle"></div>
+      <h1 class="title-main" id="ui-title"></h1>
+      <p class="title-rules" id="ui-rules"></p>
+      <div class="title-actions">
+        <button id="btn-start" class="btn-gold" style="padding:13px 38px;font-size:16px;"></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- BATTLE SCREEN -->
+  <section id="screen-battle" class="screen">
+    <div id="battle-stage-wrap">
+      <canvas id="battle-canvas"></canvas>
+
+      <div class="stat-stack">
+        <div class="ki-corner">
+          <div class="ki-mini-orb"><div class="ki-mini-fill" id="ki-mini-fill"></div></div>
+          <span class="ki-mini-pct" id="ki-mini-pct">35%</span>
+        </div>
+        <div id="battle-stat-bars"></div>
+        <div class="relic-mini-row" id="battle-relics"></div>
+      </div>
+
+      <div class="stage-pill" id="stage-banner"></div>
+
+      <div class="battle-top-right">
+        <div class="battle-util-row">
+          <div class="lang-switch" data-lang-switch>
+            <button class="lang-btn" data-lang="ko">한국어</button>
+            <button class="lang-btn" data-lang="en">EN</button>
+            <button class="lang-btn" data-lang="zh">中文</button>
+          </div>
+          <div class="stone-pill">💎 <span id="battle-stones">0</span></div>
+          <button id="btn-speed" class="btn" style="padding:4px 9px;font-size:11.5px;">1x</button>
+          <button id="btn-mute" class="icon-btn" title="Mute">🔊</button>
+        </div>
+        <div class="enemy-hp-badge">
+          <span>💀</span>
+          <span class="hp-num" id="skull-hp">0</span>
+        </div>
+      </div>
+
+      <div class="lore-quote-bar" id="lore-quote-bar"></div>
+      <div class="wave-clear-toast" id="wave-toast"></div>
+    </div>
+
+    <div class="battle-dock">
+      <div class="dock-ki-row">
+        <span class="dock-ki-label" id="ki-label"></span>
+        <div class="dock-ki-track"><div class="dock-ki-fill" id="ki-fill"></div></div>
+        <span class="pile-chip" id="draw-count"></span>
+        <span class="pile-chip" id="discard-count"></span>
+      </div>
+      <div class="hand-row" id="hand-row"></div>
+    </div>
+  </section>
+
+  <!-- PREP PHASE SCREEN -->
+  <section id="screen-prep" class="screen">
+    <header class="prep-top-bar">
+      <div class="prep-summary-chips" id="prep-summary-bar"></div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <div class="lang-switch" data-lang-switch>
+          <button class="lang-btn" data-lang="ko">한국어</button>
+          <button class="lang-btn" data-lang="en">EN</button>
+          <button class="lang-btn" data-lang="zh">中文</button>
+        </div>
+        <div class="stone-pill">💎 <span id="prep-stones">0</span></div>
+        <button id="btn-prep-mute" class="icon-btn" title="Mute">🔊</button>
+      </div>
+    </header>
+
+    <!-- STEP A: CALM FOCUSED REWARD / RELIC / STORY -->
+    <div id="prep-step-reward" class="prep-step-reward" style="display:none;">
+      <section class="reward-stage-box story-section" id="sec-story" style="display:none;">
+        <div class="reward-stage-title" id="story-title"></div>
+        <p class="story-vignette" id="story-vignette" style="text-align:left;"></p>
+        <div id="story-body"></div>
+      </section>
+
+      <section class="reward-stage-box" id="sec-relic" style="display:none;">
+        <div class="reward-stage-title" id="ui-relic-head"></div>
+        <div class="relic-grid" id="relic-grid"></div>
+      </section>
+
+      <section class="reward-stage-box" id="sec-reward" style="display:none;">
+        <div class="reward-stage-title" id="ui-reward-head"></div>
+        <p class="reward-stage-sub" id="reward-status"></p>
+        <div class="reward-grid" id="reward-grid"></div>
+        <div style="margin-top:12px;">
+          <button id="btn-skip-reward" class="btn" style="padding:6px 20px;"></button>
+        </div>
+      </section>
+    </div>
+
+    <!-- STEP B: CLEAN 3-TAB PREP HUB -->
+    <div id="prep-step-hub" style="display:none;flex:1;flex-direction:column;overflow:hidden;">
+      <div class="prep-tabs">
+        <button class="prep-tab-btn active" data-prep-tab="deck" id="tab-lbl-deck"></button>
+        <button class="prep-tab-btn" data-prep-tab="shop" id="tab-lbl-shop"></button>
+        <button class="prep-tab-btn" data-prep-tab="route" id="tab-lbl-route"></button>
+      </div>
+
+      <div class="prep-scroll" style="padding-top:8px;">
+        <!-- TAB 1: MERGE & DECK -->
+        <div class="prep-tab-panel active" id="tab-panel-deck">
+          <div class="merge-alert-bar" id="merge-alert-bar" style="display:none;">
+            <span class="ma-txt" id="merge-alert-txt"></span>
+            <button id="btn-auto-merge" class="btn-gold"></button>
+          </div>
+          <div class="synergy-strip" id="prep-synergies"></div>
+          <section class="prep-sec">
+            <div class="prep-sec-head">
+              <div class="prep-sec-title" id="ui-deck-head"></div>
+              <div class="sort-bar" id="deck-sort-bar"></div>
+            </div>
+            <div class="deck-status-list" id="deck-status-list"></div>
+          </section>
+        </div>
+
+        <!-- TAB 2: SHOP -->
+        <div class="prep-tab-panel" id="tab-panel-shop">
+          <section class="prep-sec" id="sec-shop">
+            <div class="prep-sec-head">
+              <div class="prep-sec-title" id="ui-shop-head"></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button id="btn-shop-reroll" class="btn" style="padding:5px 10px;font-size:11px;"></button>
+                <button id="btn-shop-heal" class="btn" style="padding:5px 10px;font-size:11px;"></button>
+              </div>
+            </div>
+            <div class="reward-grid" id="shop-grid"></div>
+          </section>
+        </div>
+
+        <!-- TAB 3: NEXT ROUTE -->
+        <div class="prep-tab-panel" id="tab-panel-route">
+          <section class="map-panel">
+            <div class="map-stage-row">
+              <div class="map-canvas-wrap"><canvas id="map-canvas"></canvas></div>
+              <aside class="map-legend" id="map-legend"></aside>
+            </div>
+          </section>
+          <div class="prep-action-bar">
+            <div class="prep-next-label" id="prep-sub"></div>
+            <button id="btn-next-battle" class="btn-gold" style="padding:8px 22px;font-size:12.5px;"></button>
+          </div>
+          <div class="route-choices-bar" id="route-choices-bar"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PROLOGUE MODAL -->
+  <div id="prologue-modal">
+    <div class="modal-box">
+      <div class="modal-label" id="ui-prologue-lbl"></div>
+      <p class="prologue-lines" id="ui-prologue-lines"></p>
+      <div style="display:flex;justify-content:center;gap:10px;">
+        <button id="btn-prologue-go" class="btn-gold"></button>
+        <button id="btn-prologue-skip" class="btn"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MERGE CELEBRATION MODAL -->
+  <div id="merge-modal">
+    <div class="modal-box">
+      <div class="modal-label" id="ui-merge-lbl"></div>
+      <h3 id="merge-modal-title" style="margin:0 0 6px;font-size:22px;color:var(--gold-bright);"></h3>
+      <div class="merge-card-holder" id="merge-card-holder"></div>
+      <div class="merge-jump" id="merge-modal-jump"></div>
+      <button id="btn-merge-close" class="btn-gold"></button>
+    </div>
+  </div>
+
+  <div id="ux-toast"></div>
+
+  <!-- END SCREEN -->
+  <section id="screen-end" class="screen">
+    <div class="title-lang-wrap">
+      <div class="lang-switch" data-lang-switch>
+        <button class="lang-btn" data-lang="ko">한국어</button>
+        <button class="lang-btn" data-lang="en">EN</button>
+        <button class="lang-btn" data-lang="zh">中文</button>
+      </div>
+    </div>
+    <div class="end-box">
+      <h2 class="end-title win" id="end-title"></h2>
+      <div class="end-sub" id="end-sub"></div>
+      <div class="end-epilogue" id="end-epilogue"></div>
+      <div class="end-stats-grid" id="end-stats"></div>
+      <div style="font-size:12.5px;color:var(--gold-bright);font-weight:800;margin-bottom:4px;" id="ui-end-top"></div>
+      <div class="end-cards-row" id="end-cards"></div>
+      <div class="end-meta" id="end-meta"></div>
+      <button id="btn-restart" class="btn-gold" style="padding:12px 32px;font-size:15px;"></button>
+    </div>
+  </section>
+</div>
+
+
+  <script src="./js/i18n.js"></script>
+  <script src="./js/data.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/game.js"></script>
+</body>
+</html>
