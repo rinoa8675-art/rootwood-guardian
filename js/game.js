@@ -383,47 +383,41 @@ function newRun() {
 }
 
 
-function renderDeckSetup() {
-
-  if (!state) return;
-
+function deckStatusText() {
   const t = T();
   const selected = starterDeckById(state.starterDeckId);
+  const name = selected ? t.deckTypes[selected.id].name : t.deckNone;
+  return t.deckFlow(name, state.deck.length, state.drawPile.length, state.hand.length, state.discardPile.length);
+}
 
-  document.getElementById('deck-setup-kicker').textContent = t.deckSetupKicker;
+function renderDeckSetup() {
+  if (!state) return;
+  const t = T();
+  const selected = starterDeckById(state.starterDeckId);
   document.getElementById('deck-setup-title').textContent = t.deckSetupTitle;
-  document.getElementById('deck-setup-sub').textContent = t.deckSetupSub;
-  document.getElementById('deck-setup-total').textContent = t.deckSetupTotal();
+  document.getElementById('deck-status-bar').textContent = deckStatusText();
   const confirmBtn = document.getElementById('btn-deck-setup-confirm');
   confirmBtn.textContent = selected ? t.deckSetupConfirm : t.deckSetupPickFirst;
   confirmBtn.disabled = !selected;
-
   document.getElementById('deck-setup-grid').innerHTML = STARTER_DECKS.map(deck => {
     const info = t.deckTypes[deck.id];
     const chips = deck.recipe.map(item =>
-      `<span class="deck-chip"><span class="deck-chip-icon">${CARD_ICONS[item.defId]}</span>${t.cards[item.defId].name} ${starsText(item.tier)} ×${item.count}<span class="deck-chip-cost">${CARD_DEFS[item.defId].cost}</span></span>`
+      `<span class="deck-chip"><span class="deck-chip-icon">${CARD_ICONS[item.defId]}</span>${t.cards[item.defId].name} ×${item.count}</span>`
     ).join('');
     return `<button type="button" class="deck-type-card${state.starterDeckId === deck.id ? ' selected' : ''}" data-deck-id="${deck.id}" aria-pressed="${state.starterDeckId === deck.id}">
-      <span class="deck-type-name">${info.name}</span>
-      <span class="deck-type-tag">${info.tag}</span>
+      <span class="deck-type-name">${info.name}${state.starterDeckId === deck.id ? ' ✓' : ''}</span>
       <span class="deck-chip-row">${chips}</span>
-      <span class="deck-type-pros">${info.pros}</span>
-      <span class="deck-type-cons">${info.cons}</span>
     </button>`;
   }).join('');
-
   document.querySelectorAll('.deck-type-card').forEach(el => {
     el.addEventListener('click', () => {
       state.starterDeckId = el.dataset.deckId;
       state.deck = buildStarterDeck(state.starterDeckId);
+      state.drawPile = [...state.deck]; state.hand = []; state.discardPile = [];
       AudioEngine.init(); AudioEngine.playCard(1);
       renderDeckSetup();
     });
   });
-
-  document.getElementById('deck-setup-rules').innerHTML =
-    (selected ? `<strong>${starterDeckText()}</strong><br>` : '') + t.deckRule(6, HAND_SIZE);
-
 }
 
 function showDeckSetup() {
@@ -812,7 +806,7 @@ function renderHand() {
   document.getElementById('hand-count').textContent = `${t.hand} ${state.hand.length}`;
   document.getElementById('discard-count').textContent = `${t.discard} ${state.discardPile.length}`;
   document.getElementById('deck-flow').textContent =
-    t.deckFlow(state.deck.length, state.drawPile.length, state.hand.length, state.discardPile.length);
+    deckStatusText();
 
 }
 
@@ -3385,7 +3379,7 @@ function renderPrep() {
 
   const ruleEl = document.getElementById('deck-rule-panel');
   if (ruleEl) {
-    ruleEl.innerHTML = `<strong>${starterDeckText()}</strong><br>${t.deckRule(state.deck.length, HAND_SIZE)}`;
+    ruleEl.textContent = deckStatusText();
   }
 
   const listEl = document.getElementById('deck-status-list');

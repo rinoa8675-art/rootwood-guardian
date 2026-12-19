@@ -13,7 +13,7 @@ const I18N = {
 
     title: '뿌리숲의 수호자',
 
-    rules: '덱 타입 <strong>3종 중 1개</strong>를 골라 <strong>6장</strong>으로 시작해 전투마다 <strong>3장</strong>을 뽑습니다. 보상으로 1장씩 늘려 덱을 키우세요.<br>사용한 카드는 버린 카드로 가고, 덱이 비면 버린 카드를 섞어 다시 뽑습니다. <strong>기(Ki)</strong>로 카드를 사용하면 공격과 함께 <strong>영구 능력치</strong>가 누적됩니다.',
+    rules: '덱 1개 선택 · 6장 시작 · 손패 3장',
 
     startBtn: '게임 시작',
 
@@ -35,13 +35,14 @@ const I18N = {
 
     discard: '버린 카드',
 
-    deckFlow: (total, draw, hand, discard) => `전체 덱 ${total}장 = 남은 덱 ${draw} + 손패 ${hand} + 버린 카드 ${discard}`,
+    deckNone: '선택 없음',
+    deckFlow: (name, total, draw, hand, discard) => `선택: ${name} · 전체 ${total}장 · 남은 덱 ${draw} · 손패 ${hand} · 버린 카드 ${discard}`,
 
     starterDeck: (name, total, list) => `선택한 초기 덱 '${name}' ${total}장: ${list}`,
 
     deckSetupKicker: '전투 시작 전 · 초기 덱 설정',
 
-    deckSetupTitle: '초기 덱 타입 선택',
+    deckSetupTitle: '덱 선택',
 
     deckSetupSub: '6장 덱 3종 중 하나를 고르세요. 선택한 덱으로 첫 전투를 시작하고, 보상으로 1장씩 늘려 갑니다.',
 
@@ -49,9 +50,9 @@ const I18N = {
 
     deckSetupCount: n => `×${n}장`,
 
-    deckSetupConfirm: '선택한 덱으로 전투 시작 →',
+    deckSetupConfirm: '전투 시작 →',
 
-    deckSetupPickFirst: '덱을 먼저 선택하세요',
+    deckSetupPickFirst: '덱 선택',
 
     deckTypes: {
       balanced: { name: '균형 수호자', tag: '공격과 방어를 고르게', pros: '장점: 어떤 적에게도 무난하고 합성 재료가 고르게 모입니다.', cons: '단점: 폭발적인 한 방은 약합니다.' },
@@ -328,7 +329,7 @@ const I18N = {
 
     title: 'Rootwood Guardian',
 
-    rules: 'Pick <strong>1 of 3 deck types</strong> and start with <strong>6 cards</strong>, drawing <strong>3</strong> each battle. Grow the deck one reward at a time.<br>Played cards go to discard; when the deck empties, shuffle discard back in. Spend <strong>Ki</strong> for strikes and <strong>permanent stat boosts</strong>.',
+    rules: 'Pick 1 deck · 6 cards · hand of 3',
 
     startBtn: 'Start Run',
 
@@ -350,13 +351,14 @@ const I18N = {
 
     discard: 'Discard',
 
-    deckFlow: (total, draw, hand, discard) => `Deck ${total} = draw ${draw} + hand ${hand} + discard ${discard}`,
+    deckNone: 'None',
+    deckFlow: (name, total, draw, hand, discard) => `Deck: ${name} · total ${total} · draw ${draw} · hand ${hand} · discard ${discard}`,
 
     starterDeck: (name, total, list) => `Chosen starter deck '${name}' (${total}): ${list}`,
 
     deckSetupKicker: 'Before battle · Starter deck',
 
-    deckSetupTitle: 'Choose your starter deck type',
+    deckSetupTitle: 'Choose deck',
 
     deckSetupSub: 'Pick one of three 6-card decks. Your choice starts the first battle; rewards add one card at a time.',
 
@@ -364,9 +366,9 @@ const I18N = {
 
     deckSetupCount: n => `×${n}`,
 
-    deckSetupConfirm: 'Start battle with chosen deck →',
+    deckSetupConfirm: 'Start battle →',
 
-    deckSetupPickFirst: 'Pick a deck first',
+    deckSetupPickFirst: 'Choose deck',
 
     deckTypes: {
       balanced: { name: 'Balanced Guardian', tag: 'Even attack and defense', pros: 'Pros: steady against anything; merge fodder comes evenly.', cons: 'Cons: no explosive burst.' },
@@ -643,7 +645,7 @@ const I18N = {
 
     title: '根林守护者',
 
-    rules: '从<strong>3种卡组类型中选1种</strong>，以<strong>6张</strong>开始，每场战斗抽<strong>3张</strong>。通过奖励一张张扩充卡组。<br>打出的牌进入弃牌堆；牌库抽空后将弃牌洗回。消耗<strong>气(Ki)</strong>攻击并<strong>永久叠加属性</strong>。',
+    rules: '选择1组 · 6张开始 · 手牌3张',
 
     startBtn: '开始游戏',
 
@@ -665,13 +667,14 @@ const I18N = {
 
     discard: '弃牌',
 
-    deckFlow: (total, draw, hand, discard) => `卡组共${total}张 = 剩余${draw} + 手牌${hand} + 弃牌${discard}`,
+    deckNone: '未选择',
+    deckFlow: (name, total, draw, hand, discard) => `已选: ${name} · 共${total}张 · 剩余${draw} · 手牌${hand} · 弃牌${discard}`,
 
     starterDeck: (name, total, list) => `已选初始卡组「${name}」${total}张：${list}`,
 
     deckSetupKicker: '战斗开始前 · 初始卡组',
 
-    deckSetupTitle: '选择初始卡组类型',
+    deckSetupTitle: '选择卡组',
 
     deckSetupSub: '从三种6张卡组中选一种。所选卡组开启首战，奖励每次增加1张。',
 
@@ -679,9 +682,9 @@ const I18N = {
 
     deckSetupCount: n => `×${n}张`,
 
-    deckSetupConfirm: '用所选卡组开始战斗 →',
+    deckSetupConfirm: '开始战斗 →',
 
-    deckSetupPickFirst: '请先选择卡组',
+    deckSetupPickFirst: '选择卡组',
 
     deckTypes: {
       balanced: { name: '均衡守护者', tag: '攻防均衡', pros: '优点：应对任何敌人都不差，合成材料均匀。', cons: '缺点：爆发不足。' },
