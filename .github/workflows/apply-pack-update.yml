@@ -1,0 +1,35 @@
+name: Apply pack update
+on: workflow_dispatch
+permissions:
+  contents: write
+  pages: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply zip to repository root
+        run: |
+          set -euo pipefail
+          test -f rootwood-guardian-pack-ui-fixed.zip
+          rm -rf /tmp/pack
+          mkdir -p /tmp/pack
+          unzip -q rootwood-guardian-pack-ui-fixed.zip -d /tmp/pack
+          test -d /tmp/pack/rootwood-guardian
+          rsync -a --exclude='/.git/' /tmp/pack/rootwood-guardian/ ./
+          rm -f rootwood-guardian-pack-ui-fixed.zip
+          rm -f .github/workflows/apply-pack-update.yml
+          rmdir .github/workflows .github 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git diff --cached --quiet && { echo 'No changes to commit'; exit 1; }
+          git commit -m "Apply pack UI update"
+          git push
+      - name: Request Pages build
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -sS -f -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ github.repository }}/pages/builds"
