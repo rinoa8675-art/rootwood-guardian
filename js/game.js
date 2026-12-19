@@ -334,7 +334,7 @@ function newRun() {
 
   state = {
 
-    phase: 'deck-setup', stageIndex: 0, stones: 25, lastWon: false,
+    phase: 'deck-setup', deckSetupConfirmed: false, stageIndex: 0, stones: 25, lastWon: false,
 
     stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 110, crit: 10, ls: 3 },
 
@@ -406,6 +406,7 @@ function renderDeckSetup() {
 function showDeckSetup() {
 
   state.phase = 'deck-setup';
+  state.deckSetupConfirmed = false;
   state.battleActive = false;
   showScreen('deck-setup');
   renderDeckSetup();
@@ -620,6 +621,16 @@ function ownershipBadgeHTML(card) {
 /* ================= BATTLE LOOP ================= */
 
 function startBattle() {
+
+  // The first battle of every run must pass through the starter-deck screen,
+  // including when the prologue is skipped or the player retries.
+  if (state.stageIndex === 0 && !state.deckSetupConfirmed) {
+
+    showDeckSetup();
+
+    return;
+
+  }
 
   const enc = ENCOUNTERS[state.stageIndex];
 
@@ -3632,9 +3643,15 @@ function tryLockLandscape() {
 
 }
 
-function closePrologueAndStart() {
+function closePrologueAndStart(event) {
 
-  document.getElementById('prologue-modal').classList.remove('active');
+  if (event) event.stopPropagation();
+
+  const modal = document.getElementById('prologue-modal');
+
+  if (!modal.classList.contains('active')) return;
+
+  modal.classList.remove('active');
 
   tryLockLandscape(); AudioEngine.init(); AudioEngine.playCard(2); newRun();
 
@@ -3657,7 +3674,7 @@ document.getElementById('prologue-modal').addEventListener('click', e => { if (e
 
 document.getElementById('btn-restart').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playCard(2); newRun(); });
 
-document.getElementById('btn-deck-setup-confirm').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playCard(2); tryLockLandscape(); startBattle(); });
+document.getElementById('btn-deck-setup-confirm').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playCard(2); tryLockLandscape(); state.deckSetupConfirmed = true; startBattle(); });
 
 ['btn-mute', 'btn-prep-mute', 'btn-title-mute'].forEach(id => {
 
