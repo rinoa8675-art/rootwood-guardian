@@ -1,9 +1,11 @@
 'use strict';
 // Headless auto-play balance simulation. Approximates game.js combat:
 // hero auto-attack, ki regen, greedy card play, and enemy attacks.
-// Random 6-8 card deck; cards are never added. Permanent cards raise one
-// stat, temporary cards apply one immediate effect, and there is no
-// post-battle permanent-stat reward.
+// Random 6-8 card deck, hand of 5; cards are never added. Permanent cards
+// raise one stat, temporary cards apply one immediate effect, and there is
+// no post-battle permanent-stat reward. No free refill: new cards only
+// from paid draws (rising stone cost) or draw cards. Bot paid-draws when
+// its hand drops below 2 and it can afford the cost.
 // Usage: node tools/balance-sim.js [runsPerDeck]
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8');
@@ -39,6 +41,7 @@ function battle(st, stage) {
     if (!draw.length) { if (!discard.length) break; draw = shuffle(discard); discard = []; }
     hand.push(draw.pop()); } };
   drawCards(HAND_SIZE);
+  let paidDraws = 0;
   st.ki = B.startKi; st.shield = 0; st.permanentPlayed = 0;
   let t = 0, heroTimer = 0, dmgTaken = 0, dmgDealt = 0, cardsPlayed = 0;
   const grown0 = { ...st.stats };
@@ -48,7 +51,7 @@ function battle(st, stage) {
     if (e.shieldHp > 0) { const ab = Math.min(e.shieldHp, amount); e.shieldHp -= ab; amount -= ab; }
     e.hp -= amount; dmgDealt += amount;
     if (drain > 0) st.hp = Math.min(st.stats.maxHp, st.hp + Math.round(amount * drain));
-    if (e.hp <= 0) e.dead = true;
+    if (e.hp <= 0 && !e.dead) { e.dead = true; st.stones += e.reward || 0; }
   };
   const playCard = card => {
     const def = CARD_DEFS[card.defId];
@@ -73,13 +76,22 @@ function battle(st, stage) {
       st.shield += def.temp.value;
     } else if (def.temp.type === 'burn') {
       alive().forEach(e => { e.burn += def.temp.value; });
+    } else if (def.temp.type === 'draw') {
+      drawCards(def.temp.value);
     }
-    drawCards(1);
+    // No free refill after playing a card.
   };
   const dt = 0.1;
   while (alive().length && st.hp > 0 && t < 300) {
     t += dt;
     st.ki = Math.min(B.maxKi, st.ki + B.kiRegen * dt);
+    // paid draw only (rising cost), when hand is nearly empty
+    while (hand.length < 2) {
+      const cost = B.drawCostBase + paidDraws * B.drawCostStep;
+      if (st.stones < cost || hand.length >= HAND_SIZE) break;
+      if (!draw.length && !discard.length) break;
+      st.stones -= cost; paidDraws++; drawCards(1);
+    }
     // greedy: heal/shield when hurt, else strongest affordable attack, else any
     let guard = 0;
     while (guard++ < 6) {
@@ -131,13 +143,14 @@ function battle(st, stage) {
 
 function run() {
   const recipe = buildRandomStarterDeckIds();
-  const st = { stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 125 }, hp: 125, ki: 4, shield: 0,
+  const st = { stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 125 }, hp: 125, ki: 4, shield: 0, stones: 25,
     deck: recipe.map(id => makeCard(id)), heroAtkCount: 0, grown: { atk: 0, aspd: 0, def: 0, maxHp: 0 } };
   const stages = [];
   for (let stage = 0; stage < ENCOUNTERS.length; stage++) {
     const r = battle(st, stage);
     stages.push({ stage, ...r, hpLeft: Math.max(0, Math.round(st.hp)), deckSize: st.deck.length });
     if (!r.win) break;
+    st.stones += ENCOUNTERS[stage].stones || 0;
     st.hp = Math.min(st.stats.maxHp, st.hp + Math.round(st.stats.maxHp * 0.12));
   }
   return stages;

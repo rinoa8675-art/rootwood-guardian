@@ -357,7 +357,7 @@ function newRun() {
 
     hp: 125, shield: 0, thorns: 0, critDmgBonus: 0,
 
-    ki: BALANCE.startKi, maxKi: BALANCE.maxKi, kiRegen: BALANCE.kiRegen, battleTime: 0, cardsPlayedThisBattle: 0, enrageWarned: false,
+    ki: BALANCE.startKi, maxKi: BALANCE.maxKi, kiRegen: BALANCE.kiRegen, battleTime: 0, cardsPlayedThisBattle: 0, enrageWarned: false, paidDrawsThisBattle: 0,
 
     heroAtkTimer: 0, heroAnim: 0,
 
@@ -398,11 +398,12 @@ function renderDeckSetup() {
   const t = T();
   const grouped = groupedDeckCards();
   document.getElementById('deck-setup-title').textContent = t.deckSetupTitle;
+  document.getElementById('deck-pack-info').textContent = t.deckPackInfo;
   const confirmBtn = document.getElementById('btn-deck-setup-confirm');
   confirmBtn.textContent = t.deckSetupConfirm;
   confirmBtn.disabled = state.deck.length === 0;
   const chips = grouped.map(item =>
-    `<span class="deck-chip kind-${CARD_DEFS[item.defId].kind}"><span class="deck-chip-icon">${CARD_ICONS[item.defId]}</span>${t.cards[item.defId].name} · ${t.cardKind[CARD_DEFS[item.defId].kind]} ×${item.count}</span>`
+    `<span class="deck-chip kind-${CARD_DEFS[item.defId].kind}"><span class="deck-chip-icon">${CARD_ICONS[item.defId]}</span>${t.cards[item.defId].name} · ${cardValueText(CARD_DEFS[item.defId])} ×${item.count}</span>`
   ).join('');
   document.getElementById('deck-setup-grid').innerHTML =
     `<div class="deck-type-card selected random-deck-card">
@@ -537,12 +538,16 @@ function renderBattleStats() {
 
 
 function cardValueText(def) {
+  const t = T();
   if (def.kind === 'permanent') {
     const [stat, value] = Object.entries(def.stat)[0];
-    return stat === 'aspd' ? `+${Math.round(value / 0.72 * 100)}%` : `+${value}`;
+    const statName = stat === 'maxHp' ? t.stats.hp : t.stats[stat];
+    const num = stat === 'aspd' ? `+${Math.round(value / 0.72 * 100)}%` : `+${value}`;
+    return `${t.cardKind.permanent} ${statName} ${num}`;
   }
-  const icons = { damage: '⚔', heal: '♥', burn: '🔥', shield: '🛡' };
-  return `${icons[def.temp.type]} ${def.temp.value}`;
+  const name = t.tempNames[def.temp.type];
+  if (def.temp.type === 'draw') return `${t.cardKind.temporary} ${name} ${def.temp.value}`;
+  return `${t.cardKind.temporary} ${name} ${def.temp.value}`;
 }
 
 function buildCardHTML(card, opts = {}) {
@@ -577,11 +582,11 @@ function buildCardHTML(card, opts = {}) {
 
       <div class="card-art">${CARD_ICONS[def.id]}</div>
 
-      <div class="card-kind">${T().cardKind[def.kind]}</div>
-
       <div class="card-body">
 
         <div class="card-stat">${cardValueText(def)}</div>
+
+        <div class="card-desc">${ct.desc || ''}</div>
 
       </div>
 
@@ -688,7 +693,7 @@ function startBattle() {
 
   state.drawPile = shuffle([...state.deck]);
 
-  state.hand = []; state.discardPile = [];
+  state.hand = []; state.discardPile = []; state.paidDrawsThisBattle = 0;
 
   drawCards(HAND_SIZE);
 
@@ -726,6 +731,8 @@ function startBattle() {
 
 function drawCards(count) {
 
+  let drawn = 0;
+
   for (let i = 0; i < count; i++) {
 
     if (state.hand.length >= HAND_SIZE) break;
@@ -740,9 +747,54 @@ function drawCards(count) {
 
     }
 
-    state.hand.push(state.drawPile.pop());
+    state.hand.push(state.drawPile.pop()); drawn++;
 
   }
+
+  return drawn;
+
+}
+
+function paidDrawCost() {
+  return BALANCE.drawCostBase + (state.paidDrawsThisBattle || 0) * BALANCE.drawCostStep;
+}
+
+// Paid draw: the only stone-based way to get a new card. Cost rises by
+// drawCostStep each use within a battle, so cards cannot be cycled
+// forever. Playing a card never refills the hand for free.
+function paidDraw() {
+
+  if (!state || !state.battleActive || state.waveCleared) return;
+
+  if (state.hand.length >= HAND_SIZE) return;
+
+  const cost = paidDrawCost();
+
+  if (state.stones < cost) return;
+
+  pushUndo();
+
+  state.stones -= cost; state.paidDrawsThisBattle = (state.paidDrawsThisBattle || 0) + 1;
+
+  drawCards(1);
+
+  document.getElementById('battle-stones').textContent = state.stones;
+
+  AudioEngine.playCard(1); renderHand();
+
+}
+
+function renderPaidDrawBtn() {
+
+  const btn = document.getElementById('btn-paid-draw');
+
+  if (!btn || !state) return;
+
+  const t = T(), full = state.hand.length >= HAND_SIZE, cost = paidDrawCost();
+
+  btn.textContent = full ? t.drawBtnFull : t.drawBtn(cost);
+
+  btn.disabled = !state.battleActive || state.waveCleared || full || state.stones < cost;
 
 }
 
@@ -768,6 +820,8 @@ function renderHand() {
     el.addEventListener('click', () => { AudioEngine.init(); playHandCard(parseInt(el.getAttribute('data-hand-idx'), 10)); });
 
   });
+
+  renderPaidDrawBtn();
 
   updateUndoButtons();
 
@@ -833,6 +887,9 @@ function applyTemporaryCard(def) {
     state.shield += value;
     spawnFloater(pos.x, pos.y - 58, `🛡 +${value}`, '#a8d1f5', 12, true);
     pulseStat(['hp']);
+  } else if (type === 'draw') {
+    const drawn = drawCards(value);
+    spawnFloater(pos.x, pos.y - 58, `🂠 +${drawn}`, '#8ef2cb', 12, true);
   } else if (type === 'burn') {
     getAliveEnemies().forEach(enemy => {
       enemy.burn += value;
@@ -879,7 +936,7 @@ function playHandCard(idx) {
     applyTemporaryCard(def);
   }
 
-  drawCards(1); renderBattleStats(); renderHand(); checkBattleEnd();
+  renderBattleStats(); renderHand(); checkBattleEnd();
 
 }
 
@@ -3140,7 +3197,8 @@ function renderPrep() {
 
           <div class="deck-row-name">${ct.name}</div>
 
-          <div class="deck-row-sub kind-${def.kind}">${t.cardKind[def.kind]} · ${cardValueText(def)}</div>
+          <div class="deck-row-sub kind-${def.kind}">${cardValueText(def)}</div>
+          <div class="deck-row-desc">${ct.desc || ''}</div>
 
         </div>
 
@@ -3300,6 +3358,7 @@ document.getElementById('btn-speed').addEventListener('click', () => {
 
 });
 
+document.getElementById('btn-paid-draw').addEventListener('click', () => { AudioEngine.init(); paidDraw(); });
 document.getElementById('btn-undo-battle').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
 document.getElementById('btn-undo-prep').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
 
@@ -3399,7 +3458,7 @@ window.addEventListener('keydown', e => {
 
   if (!state) return;
 
-  if (state.phase === 'battle' && ['1', '2', '3'].includes(e.key)) {
+  if (state.phase === 'battle' && ['1', '2', '3', '4', '5'].includes(e.key)) {
 
     AudioEngine.init(); playHandCard(Number(e.key) - 1);
 

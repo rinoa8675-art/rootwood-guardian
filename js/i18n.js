@@ -38,10 +38,13 @@ const I18N = {
     deckSetupKicker: '전투 시작 전 · 초기 덱 설정',
 
     deckSetupTitle: '랜덤 초기 덱', deckRandom: '랜덤 덱',
+    deckPackInfo: '랜덤 초기팩 6~8장 · 영구/일시 카드 · 공격·방어 최소 1장씩 · 손패 5장',
+    drawBtn: c => `💎${c} 카드 뽑기`, drawBtnFull: '손패 가득 참',
+    tempNames: { damage: '피해', heal: '회복', burn: '화상', shield: '보호막', draw: '뽑기' },
 
     deckSetupSub: '6~8장이 랜덤으로 주어집니다. 카드는 추가되지 않습니다.',
 
-    deckSetupTotal: () => '랜덤 6~8장 · 손패 3장 · 영구 / 일시',
+    deckSetupTotal: () => '랜덤 6~8장 · 손패 5장 · 영구 / 일시',
 
     deckSetupCount: n => `×${n}장`,
 
@@ -207,21 +210,23 @@ const I18N = {
     cardKind: { permanent: '영구', temporary: '일시' },
     cards: {
 
-      blade: { name: '검기' },
+      blade: { name: '검기', desc: '기본 공격 강화' },
 
-      gale: { name: '질풍' },
+      gale: { name: '질풍', desc: '공격 속도 증가' },
 
-      iron: { name: '철갑' },
+      iron: { name: '철갑', desc: '받는 피해 감소' },
 
-      vital: { name: '생명력' },
+      vital: { name: '생명력', desc: '최대 체력 증가' },
 
-      keen: { name: '예리함' },
+      keen: { name: '예리함', desc: '적 하나 즉시 공격' },
 
-      drain: { name: '혼력' },
+      drain: { name: '혼력', desc: '체력 즉시 회복' },
 
-      flame: { name: '화염' },
+      flame: { name: '화염', desc: '적에게 화상 피해' },
 
-      aegis: { name: '수호' }
+      aegis: { name: '수호', desc: '피해 막는 막' },
+
+      draw: { name: '뽑기', desc: '덱에서 2장 뽑는다' }
 
     },
 
@@ -339,10 +344,13 @@ const I18N = {
     deckSetupKicker: 'Before battle · Starter deck',
 
     deckSetupTitle: 'Random starter deck', deckRandom: 'Random deck',
+    deckPackInfo: 'Random starter pack 6-8 cards · permanent/temporary · at least 1 attack & 1 defense · hand of 5',
+    drawBtn: c => `💎${c} Draw`, drawBtnFull: 'Hand full',
+    tempNames: { damage: 'Damage', heal: 'Heal', burn: 'Burn', shield: 'Shield', draw: 'Draw' },
 
     deckSetupSub: 'You receive a random 6-8 card deck. Cards are never added.',
 
-    deckSetupTotal: () => 'Random 6-8 cards · hand of 3 · permanent / temporary',
+    deckSetupTotal: () => 'Random 6-8 cards · hand of 5 · permanent / temporary',
 
     deckSetupCount: n => `×${n}`,
 
@@ -508,21 +516,23 @@ const I18N = {
     cardKind: { permanent: 'Permanent', temporary: 'Temporary' },
     cards: {
 
-      blade: { name: 'Blade Qi' },
+      blade: { name: 'Blade Qi', desc: 'Stronger attacks' },
 
-      gale: { name: 'Gale Step' },
+      gale: { name: 'Gale Step', desc: 'Attack faster' },
 
-      iron: { name: 'Ironbark' },
+      iron: { name: 'Ironbark', desc: 'Take less dmg' },
 
-      vital: { name: 'Vitality' },
+      vital: { name: 'Vitality', desc: 'Raise max HP' },
 
-      keen: { name: 'Keen Eye' },
+      keen: { name: 'Keen Eye', desc: 'Hit one enemy' },
 
-      drain: { name: 'Soul Vigor' },
+      drain: { name: 'Soul Vigor', desc: 'Heal HP now' },
 
-      flame: { name: 'Lantern Fire' },
+      flame: { name: 'Lantern Fire', desc: 'Burn enemies' },
 
-      aegis: { name: 'Root Aegis' }
+      aegis: { name: 'Root Aegis', desc: 'Gain shield' },
+
+      draw: { name: 'Draw', desc: 'Draw 2 cards' }
 
     },
 
@@ -640,10 +650,13 @@ const I18N = {
     deckSetupKicker: '战斗开始前 · 初始卡组',
 
     deckSetupTitle: '随机初始卡组', deckRandom: '随机卡组',
+    deckPackInfo: '随机初始包6~8张 · 永久/临时卡 · 攻击·防御各至少1张 · 手牌5张',
+    drawBtn: c => `💎${c} 抽牌`, drawBtnFull: '手牌已满',
+    tempNames: { damage: '伤害', heal: '回复', burn: '灼烧', shield: '护盾', draw: '抽牌' },
 
     deckSetupSub: '随机获得6~8张卡。不会再加入新卡。',
 
-    deckSetupTotal: () => '随机6~8张 · 手牌3张 · 永久 / 临时',
+    deckSetupTotal: () => '随机6~8张 · 手牌5张 · 永久 / 临时',
 
     deckSetupCount: n => `×${n}张`,
 
@@ -809,21 +822,23 @@ const I18N = {
     cardKind: { permanent: '永久', temporary: '临时' },
     cards: {
 
-      blade: { name: '剑气' },
+      blade: { name: '剑气', desc: '普通攻击变强' },
 
-      gale: { name: '疾风' },
+      gale: { name: '疾风', desc: '攻击更快' },
 
-      iron: { name: '铁甲' },
+      iron: { name: '铁甲', desc: '受到的伤害减少' },
 
-      vital: { name: '生机' },
+      vital: { name: '生机', desc: '生命上限提升' },
 
-      keen: { name: '锐意' },
+      keen: { name: '锐意', desc: '立即攻击一名敌人' },
 
-      drain: { name: '魂力' },
+      drain: { name: '魂力', desc: '立即回复生命' },
 
-      flame: { name: '灯焰' },
+      flame: { name: '灯焰', desc: '对敌人造成灼烧' },
 
-      aegis: { name: '根护' }
+      aegis: { name: '根护', desc: '获得抵挡伤害的护盾' },
+
+      draw: { name: '抽牌', desc: '从牌组抽2张' }
 
     },
 

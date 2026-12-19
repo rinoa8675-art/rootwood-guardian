@@ -82,7 +82,9 @@ const CARD_ICONS = {
 
   flame: `<svg viewBox="0 0 24 24" fill="#e86b38" stroke="#ffd299" stroke-width="1.6" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`,
 
-  aegis: `<svg viewBox="0 0 24 24" fill="none" stroke="#f5cc53" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>`
+  aegis: `<svg viewBox="0 0 24 24" fill="none" stroke="#f5cc53" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>`,
+
+  draw: `<svg viewBox="0 0 24 24" fill="none" stroke="#8ef2cb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="15" rx="2"/><path d="M8 6V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-2"/></svg>`
 
 };
 
@@ -99,16 +101,20 @@ const CARD_DEFS = {
   keen:  { id: 'keen',  kind: 'temporary', cost: 2, color: '#f09b38', temp: { type: 'damage', value: 36 } },
   drain: { id: 'drain', kind: 'temporary', cost: 2, color: '#a864bd', temp: { type: 'heal', value: 32 } },
   flame: { id: 'flame', kind: 'temporary', cost: 3, color: '#e86b38', temp: { type: 'burn', value: 8 } },
-  aegis: { id: 'aegis', kind: 'temporary', cost: 2, color: '#ebd45c', temp: { type: 'shield', value: 36 } }
+  aegis: { id: 'aegis', kind: 'temporary', cost: 2, color: '#ebd45c', temp: { type: 'shield', value: 36 } },
+  draw:  { id: 'draw',  kind: 'temporary', cost: 1, color: '#5fd4a8', temp: { type: 'draw', value: 2 } }
 };
 
 const CARD_IDS = Object.keys(CARD_DEFS);
 
-// Simple start: a random 6-8 card deck, hand of 3. There is no deck-type
+// Simple start: a random 6-8 card deck, hand of 5. There is no deck-type
 // choice and cards are never added. Permanent cards raise one stat;
 // temporary cards apply one immediate effect. There is no post-battle
 // permanent-stat reward choice.
-const HAND_SIZE = 3;
+// No free refill: playing a card does NOT draw a replacement. New cards
+// only come from paying stones (paid draw, cost rises each use in the
+// same battle) or from playing a draw card.
+const HAND_SIZE = 5;
 
 // Single source of truth for combat pacing. game.js and tools/balance-sim.js
 // both read these, so simulation numbers match the shipped game.
@@ -124,22 +130,24 @@ const BALANCE = {
   kiRegen: 0.72,
   startKi: 2,
   maxKi: 10,
-  enemyHpScale: 0.12,
-  enemyAtkScale: 0.05,
+  enemyHpScale: 0.05,
+  enemyAtkScale: 0.03,
   bossAtkScale: 0.05,
   bossHpScale: 0.08,
   enrageStartSec: 9,
   enragePerSec: 0.04,
   enrageCap: 0.7,
   growthFullCards: 3,
-  growthLateMult: 0.35
+  growthLateMult: 0.35,
+  drawCostBase: 5,
+  drawCostStep: 5
 };
 const STARTER_DECK_MIN = 6;
 const STARTER_DECK_MAX = 8;
 // Weighted random pool across permanent and temporary cards.
 const STARTER_CARD_POOL = [
   ['blade', 3], ['gale', 2], ['iron', 3], ['vital', 2],
-  ['keen', 1], ['drain', 1], ['flame', 1], ['aegis', 2]
+  ['keen', 1], ['drain', 1], ['flame', 1], ['aegis', 2], ['draw', 2]
 ];
 function pickWeightedCard(random) {
   const total = STARTER_CARD_POOL.reduce((sum, [, w]) => sum + w, 0);
