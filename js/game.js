@@ -317,6 +317,24 @@ function showLoreQuote(speaker, text, durationMs = 4200) {
 }
 
 
+function resetScarf() {
+  const p = getHeroPos();
+  scarfPts.forEach((pt, i) => { pt.x = p.x - 14 - i * 8; pt.y = p.y - 72 + i * 2; });
+}
+
+function renderKi() {
+  if (!state) return;
+  const kiPct = Math.round((state.ki / state.maxKi) * 100);
+  const label = document.getElementById('ki-label');
+  const fill = document.getElementById('ki-fill');
+  const miniFill = document.getElementById('ki-mini-fill');
+  const miniPct = document.getElementById('ki-mini-pct');
+  if (label) label.textContent = `${T().ki} ${Math.floor(state.ki)} / ${state.maxKi}`;
+  if (fill) fill.style.width = `${kiPct}%`;
+  if (miniFill) miniFill.style.height = `${kiPct}%`;
+  if (miniPct) miniPct.textContent = `${T().ki} ${kiPct}%`;
+}
+
 function pulseStat(keys) {
 
   const now = performance.now();
@@ -480,6 +498,9 @@ function startBattle() {
 
   resizeBattleCanvas();
 
+  resetScarf();
+
+  renderKi();
 
   state.heroAtkTimer = 0; state.burnTickTimer = 0;
 
@@ -1207,15 +1228,7 @@ function battleLoop(ts) {
   }
 
 
-  const kiPct = Math.round((state.ki / state.maxKi) * 100);
-
-  document.getElementById('ki-label').textContent = `${T().ki} ${Math.floor(state.ki)} / ${state.maxKi}`;
-
-  document.getElementById('ki-fill').style.width = `${kiPct}%`;
-
-  document.getElementById('ki-mini-fill').style.height = `${kiPct}%`;
-
-  document.getElementById('ki-mini-pct').textContent = `${kiPct}%`;
+  renderKi();
 
 
   drawBattleCanvas();
@@ -1746,6 +1759,10 @@ function drawHero(ctx, x, y, t) {
 
   const anchorX = x - drawH * 0.14, anchorY = y - drawH * 0.62;
 
+  if (!Number.isFinite(scarfPts[1].x) || Math.hypot(scarfPts[1].x - anchorX, scarfPts[1].y - anchorY) > 90) {
+    scarfPts.forEach((pt, i) => { pt.x = anchorX - i * 8; pt.y = anchorY + i * 2; });
+  }
+
   scarfPts[0].x = anchorX; scarfPts[0].y = anchorY;
 
   for (let i = 1; i < scarfPts.length; i++) {
@@ -2003,6 +2020,7 @@ function drawEnemy(ctx, e, x, y, t) {
 
     ctx.save();
 
+    const jitter = flash ? Math.sin(t * 70 + ph) * 2.2 * e.hurt : 0;
     ctx.translate(x + jitter + offX, y + 4 + offY);
     ctx.globalAlpha = deathAlpha;
 
