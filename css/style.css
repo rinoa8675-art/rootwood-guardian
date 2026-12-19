@@ -644,3 +644,129 @@ html.force-landscape #ux-toast { bottom: 10px; font-size: 12px; padding: 6px 14p
 .deck-flow { margin-top: 4px; text-align: center; font-size: 11px; font-weight: 700; color: #b9d8cc; letter-spacing: .01em; }
 .deck-rule-panel { margin: 0 0 8px; padding: 8px 10px; border: 1px solid rgba(142,242,203,.24); border-radius: 8px; background: rgba(20,38,36,.72); color: #d9eee6; font-size: 11.5px; line-height: 1.55; }
 .deck-rule-panel strong { color: var(--gold-bright); }
+
+/* ===== No-clip layout + pre-battle deck setup (2026-12-20) =====
+   Samsung Internet reports dvh/dvw larger than the visible area while its
+   chrome is shown, so the rotated app overflowed on every side. JS now
+   publishes the exact visual-viewport size as --vp-w/--vp-h and the app
+   is sized from that instead of viewport units. */
+:root { --vp-w: 100vw; --vp-h: 100dvh; --vp-top: 0px; --vp-left: 0px; }
+html, body { width: var(--vp-w); height: var(--vp-h); }
+#app { width: 100%; height: 100%; min-width: 0; min-height: 0; }
+html.force-landscape #app {
+  position: fixed;
+  top: calc(var(--vp-top) + var(--vp-h) / 2);
+  left: calc(var(--vp-left) + var(--vp-w) / 2);
+  width: var(--vp-h);
+  height: var(--vp-w);
+  max-width: var(--vp-h);
+  max-height: var(--vp-w);
+}
+.screen { min-width: 0; min-height: 0; }
+
+/* Top bars: summary chips scroll sideways instead of wrapping/clipping. */
+.prep-top-bar { flex-wrap: nowrap; }
+.prep-summary-chips { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
+.prep-summary-chips::-webkit-scrollbar { display: none; }
+.sum-chip { flex-shrink: 0; }
+.prep-top-bar > div:last-child { flex-shrink: 0; }
+
+/* Reward / shop cards share the row width; they can never exceed it. */
+.prep-step-reward { justify-content: flex-start; min-height: 0; }
+.reward-stage-box { max-width: min(780px, 100%); margin: auto 0; }
+.reward-grid { width: 100%; flex-wrap: nowrap; align-items: stretch; }
+.reward-slot { flex: 1 1 0; min-width: 0; }
+.reward-slot .game-card { width: 100%; min-width: 0; max-width: 132px; }
+.own-badge { max-width: 100%; white-space: normal; line-height: 1.25; }
+
+/* Battle: 5 hand cards always fit the dock width; top info stays inside. */
+.hand-row { justify-content: center; overflow-x: hidden; }
+.hand-row .game-card { flex: 1 1 0; min-width: 0; max-width: 122px; width: auto; }
+.battle-top-right { max-width: 52%; }
+.stat-stack { max-width: 34%; }
+.dock-ki-row { min-width: 0; }
+.pile-chip { flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
+
+/* Deck setup screen */
+#screen-deck-setup { background: #0c1219; }
+.deck-setup-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 980px; margin: 0 auto; padding: 10px 12px; gap: 8px; }
+.deck-setup-head { flex-shrink: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.deck-setup-kicker { font-size: 10px; font-weight: 800; letter-spacing: .12em; color: var(--mint-bright); }
+.deck-setup-title { margin: 2px 0; font-size: clamp(17px, 3.4vw, 24px); font-weight: 900; color: var(--gold-bright); }
+.deck-setup-sub { margin: 0; font-size: 11.5px; color: var(--subtext); line-height: 1.4; }
+.deck-setup-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 2px; }
+.deck-setup-total { flex-shrink: 0; text-align: center; font-size: 12px; font-weight: 900; color: #eefcf6; background: rgba(20,38,36,.8); border: 1px solid rgba(142,242,203,.3); border-radius: 8px; padding: 6px 8px; }
+.deck-setup-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
+.deck-setup-slot { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.deck-setup-slot .game-card { width: 100%; min-width: 0; flex: 1; }
+.deck-setup-count { text-align: center; font-size: 10.5px; font-weight: 900; color: #191206; background: linear-gradient(135deg, #ffe07d, #e0a030); border-radius: 999px; padding: 3px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deck-setup-rules { flex-shrink: 0; padding: 8px 10px; border: 1px solid rgba(142,242,203,.24); border-radius: 8px; background: rgba(20,38,36,.72); color: #d9eee6; font-size: 11.5px; line-height: 1.55; }
+.deck-setup-rules strong { color: var(--gold-bright); }
+.deck-setup-foot { flex-shrink: 0; display: flex; justify-content: center; padding-top: 2px; }
+#btn-deck-setup-confirm { padding: 11px 30px; font-size: 14px; }
+
+/* Short landscape (physical or CSS-rotated portrait): shrink, never clip. */
+@media (max-height: 460px) and (orientation: landscape), (max-width: 900px) and (orientation: portrait) {
+  .prep-top-bar { padding: 4px 8px; gap: 4px; }
+  .sum-chip { font-size: 9px; padding: 2px 5px; }
+  .prep-step-reward { padding: 6px 8px; gap: 8px; }
+  .reward-stage-box { padding: 9px 10px; border-radius: 11px; }
+  .reward-stage-title { font-size: 13.5px; }
+  .reward-stage-sub { font-size: 10px; margin-bottom: 7px; line-height: 1.35; }
+  .reward-grid { gap: 6px; }
+  .reward-slot { gap: 3px; }
+  .reward-slot .game-card { min-height: 0; }
+  .reward-slot .card-art { height: 17px; }
+  .reward-slot .card-art svg { width: 15px; height: 15px; }
+  .reward-slot .card-desc { font-size: 8.5px; }
+  .reward-slot .card-stat { font-size: 8.5px; }
+  .reward-slot .card-tier-ladder { display: none; }
+  .reward-slot > button { padding: 5px 4px !important; font-size: 10px !important; }
+  .own-badge { font-size: 8.5px; padding: 2px 5px; }
+  .deck-setup-wrap { padding: 6px 8px; gap: 5px; }
+  .deck-setup-title { font-size: 16px; }
+  .deck-setup-sub { font-size: 10px; }
+  .deck-setup-grid { gap: 5px; }
+  .deck-setup-slot .card-art { height: 15px; }
+  .deck-setup-slot .card-art svg { width: 14px; height: 14px; }
+  .deck-setup-slot .card-desc { font-size: 8.5px; }
+  .deck-setup-slot .card-stat { font-size: 8.5px; }
+  .deck-setup-slot .card-tier-ladder { display: none; }
+  .deck-setup-count { font-size: 9px; }
+  .deck-setup-rules { font-size: 10px; padding: 6px 8px; }
+  #btn-deck-setup-confirm { padding: 8px 24px; font-size: 13px; }
+}
+/* Rotated portrait gets the same compact rules (media queries see portrait). */
+html.force-landscape .prep-top-bar { padding: 4px 8px; gap: 4px; }
+html.force-landscape .sum-chip { font-size: 9px; padding: 2px 5px; }
+html.force-landscape .prep-step-reward { padding: 6px 8px; gap: 8px; }
+html.force-landscape .reward-stage-box { padding: 9px 10px; border-radius: 11px; }
+html.force-landscape .reward-stage-title { font-size: 13.5px; }
+html.force-landscape .reward-stage-sub { font-size: 10px; margin-bottom: 7px; line-height: 1.35; }
+html.force-landscape .reward-grid { gap: 6px; }
+html.force-landscape .reward-slot { gap: 3px; }
+html.force-landscape .reward-slot .game-card { width: 100%; min-width: 0; min-height: 0; }
+html.force-landscape .reward-slot .card-art { height: 17px; }
+html.force-landscape .reward-slot .card-desc { font-size: 8.5px; }
+html.force-landscape .reward-slot .card-stat { font-size: 8.5px; }
+html.force-landscape .reward-slot .card-tier-ladder { display: none; }
+html.force-landscape .own-badge { font-size: 8.5px; padding: 2px 5px; }
+html.force-landscape .hand-row .game-card { flex: 1 1 0; min-width: 0; width: auto; }
+html.force-landscape .deck-setup-wrap { padding: 6px 8px; gap: 5px; }
+html.force-landscape .deck-setup-title { font-size: 16px; }
+html.force-landscape .deck-setup-sub { font-size: 10px; }
+html.force-landscape .deck-setup-grid { gap: 5px; }
+html.force-landscape .deck-setup-slot .card-art { height: 15px; }
+html.force-landscape .deck-setup-slot .card-desc { font-size: 8.5px; }
+html.force-landscape .deck-setup-slot .card-stat { font-size: 8.5px; }
+html.force-landscape .deck-setup-slot .card-tier-ladder { display: none; }
+html.force-landscape .deck-setup-count { font-size: 9px; }
+html.force-landscape .deck-setup-rules { font-size: 10px; padding: 6px 8px; }
+html.force-landscape #btn-deck-setup-confirm { padding: 8px 24px; font-size: 13px; }
+
+/* True portrait (no rotation): stack instead of squeezing off-screen. */
+@media (orientation: portrait) and (min-width: 901px) {
+  .deck-setup-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .reward-grid { flex-wrap: wrap; }
+  .reward-slot { flex: 1 1 42%; }
+}

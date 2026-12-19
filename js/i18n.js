@@ -39,6 +39,18 @@ const I18N = {
 
     starterDeck: (total, list) => `고정 초기 덱 ${total}장: ${list}`,
 
+    deckSetupKicker: '전투 시작 전 · 초기 덱 설정',
+
+    deckSetupTitle: '초기 덱 9장 확인',
+
+    deckSetupSub: '아래 고정 구성으로 시작합니다. 랜덤으로 뽑은 덱이 아닙니다.',
+
+    deckSetupTotal: total => `전체 ${total}장 · 카드 7종`,
+
+    deckSetupCount: n => `×${n}장`,
+
+    deckSetupConfirm: '이 덱으로 전투 시작 →',
+
     deckRule: (total, handSize) => `현재 덱 ${total}장 전체를 섞은 뒤 ${handSize}장을 뽑습니다. 카드 1장을 쓰면 버린 카드로 이동하고 새 카드 1장을 뽑습니다. 남은 덱이 비면 버린 카드를 섞어 덱으로 되돌립니다.`,
 
     rewardBasisEarly: '보상 후보 기준: 초반에는 보유 2장인 카드 1종을 합성 후보로 보장하고, 나머지는 등급 가중치로 뽑습니다. 선택한 1장만 덱에 추가됩니다.',
@@ -335,6 +347,18 @@ const I18N = {
 
     starterDeck: (total, list) => `Fixed starter deck (${total}): ${list}`,
 
+    deckSetupKicker: 'Before battle · Starter deck',
+
+    deckSetupTitle: 'Check your 9-card starter deck',
+
+    deckSetupSub: 'You start with this fixed composition. It is not randomly rolled.',
+
+    deckSetupTotal: total => `${total} cards · 7 card types`,
+
+    deckSetupCount: n => `×${n}`,
+
+    deckSetupConfirm: 'Start battle with this deck →',
+
     deckRule: (total, handSize) => `Shuffle all ${total} cards, then draw ${handSize}. Playing a card sends it to discard and draws 1. When the draw pile empties, shuffle discard back into the deck.`,
 
     rewardBasisEarly: 'Reward pool: early on, one card you already own twice is guaranteed as a merge candidate; the rest use rarity weights. Only the chosen card joins your deck.',
@@ -630,6 +654,18 @@ const I18N = {
     deckFlow: (total, draw, hand, discard) => `卡组共${total}张 = 剩余${draw} + 手牌${hand} + 弃牌${discard}`,
 
     starterDeck: (total, list) => `固定初始卡组${total}张：${list}`,
+
+    deckSetupKicker: '战斗开始前 · 初始卡组',
+
+    deckSetupTitle: '确认初始卡组9张',
+
+    deckSetupSub: '以下为固定构成，并非随机抽取的卡组。',
+
+    deckSetupTotal: total => `共${total}张 · 7种卡牌`,
+
+    deckSetupCount: n => `×${n}张`,
+
+    deckSetupConfirm: '用此卡组开始战斗 →',
 
     deckRule: (total, handSize) => `将当前${total}张卡全部洗牌后抽${handSize}张。打出一张进入弃牌堆并补抽1张；剩余牌库抽空后将弃牌洗回。`,
 

@@ -27,6 +27,10 @@ function setLang(newLang) {
 
       renderHand();
 
+    } else if (state.phase === 'deck-setup') {
+
+      renderDeckSetup();
+
     } else if (state.phase === 'prep') {
 
       renderPrep();
@@ -138,7 +142,16 @@ function applyStaticI18N() {
 
 function applyOrientationMode() {
 
-  const shouldForce = window.innerHeight > window.innerWidth && window.innerWidth <= 900;
+  const vv = window.visualViewport;
+  const vpW = Math.round(vv ? vv.width : window.innerWidth);
+  const vpH = Math.round(vv ? vv.height : window.innerHeight);
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--vp-w', vpW + 'px');
+  rootStyle.setProperty('--vp-h', vpH + 'px');
+  rootStyle.setProperty('--vp-top', Math.round(vv ? vv.offsetTop : 0) + 'px');
+  rootStyle.setProperty('--vp-left', Math.round(vv ? vv.offsetLeft : 0) + 'px');
+
+  const shouldForce = vpH > vpW && vpW <= 900;
 
   document.documentElement.classList.toggle('force-landscape', shouldForce);
 
@@ -321,7 +334,7 @@ function newRun() {
 
   state = {
 
-    phase: 'battle', stageIndex: 0, stones: 25, lastWon: false,
+    phase: 'deck-setup', stageIndex: 0, stones: 25, lastWon: false,
 
     stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 110, crit: 10, ls: 3 },
 
@@ -359,7 +372,43 @@ function newRun() {
 
   heroDodge = 0; heroCritPose = 0; shakeDirX = 0; shakeDirY = 0; noirVignette = 0; impactFrame = 0; inkPetals = [];
 
-  startBattle();
+  showDeckSetup();
+
+}
+
+
+function renderDeckSetup() {
+
+  if (!state) return;
+
+  const t = T();
+  const total = STARTER_DECK_RECIPE.reduce((sum, item) => sum + item.count, 0);
+
+  document.getElementById('deck-setup-kicker').textContent = t.deckSetupKicker;
+  document.getElementById('deck-setup-title').textContent = t.deckSetupTitle;
+  document.getElementById('deck-setup-sub').textContent = t.deckSetupSub;
+  document.getElementById('deck-setup-total').textContent = t.deckSetupTotal(total);
+  document.getElementById('btn-deck-setup-confirm').textContent = t.deckSetupConfirm;
+
+  document.getElementById('deck-setup-grid').innerHTML = STARTER_DECK_RECIPE.map(item => {
+    const card = { defId: item.defId, tier: item.tier };
+    return `<div class="deck-setup-slot">
+      <div class="deck-setup-count">${t.cards[item.defId].name} ${starsText(item.tier)} · ${t.deckSetupCount(item.count)}</div>
+      ${buildCardHTML(card, { showLadder: true })}
+    </div>`;
+  }).join('');
+
+  document.getElementById('deck-setup-rules').innerHTML =
+    `<strong>${starterDeckText()}</strong><br>${t.deckRule(total, HAND_SIZE)}`;
+
+}
+
+function showDeckSetup() {
+
+  state.phase = 'deck-setup';
+  state.battleActive = false;
+  showScreen('deck-setup');
+  renderDeckSetup();
 
 }
 
@@ -3608,6 +3657,8 @@ document.getElementById('prologue-modal').addEventListener('click', e => { if (e
 
 document.getElementById('btn-restart').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playCard(2); newRun(); });
 
+document.getElementById('btn-deck-setup-confirm').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playCard(2); tryLockLandscape(); startBattle(); });
+
 ['btn-mute', 'btn-prep-mute', 'btn-title-mute'].forEach(id => {
 
   document.getElementById(id).addEventListener('click', () => { AudioEngine.init(); AudioEngine.toggleMute(); });
@@ -3755,6 +3806,14 @@ window.addEventListener('resize', () => {
   applyOrientationMode();
 
 });
+
+if (window.visualViewport) {
+
+  window.visualViewport.addEventListener('resize', applyOrientationMode);
+
+  window.visualViewport.addEventListener('scroll', applyOrientationMode);
+
+}
 
 window.addEventListener('orientationchange', () => {
 
