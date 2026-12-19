@@ -1,0 +1,31 @@
+name: unpack-card-simple-fixed
+
+on:
+  push:
+    paths:
+      - 'rootwood-guardian-card-simple-fixed.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack zip over repository root
+        run: |
+          set -euo pipefail
+          rm -rf .unpack-tmp
+          mkdir .unpack-tmp
+          unzip -q -o rootwood-guardian-card-simple-fixed.zip -d .unpack-tmp
+          if [ -d .unpack-tmp/rootwood-guardian ]; then SRC=.unpack-tmp/rootwood-guardian; else SRC=.unpack-tmp; fi
+          cp -a "$SRC"/. .
+          rm -rf .unpack-tmp rootwood-guardian-card-simple-fixed.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "카드 단순화 수정본 반영"
+          git push
