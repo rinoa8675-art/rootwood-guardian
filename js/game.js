@@ -183,31 +183,26 @@ let loreTimerId = null, uxToastTimer = null;
 let undoStack = [];
 
 
-function makeCard(defId, tier = 1) { return { uid: 'c' + (uidCounter++), defId, tier }; }
+function makeCard(defId) { return { uid: 'c' + (uidCounter++), defId }; }
 
-function starterDeckById(id) {
-  return STARTER_DECKS.find(d => d.id === id) || null;
+function buildRandomStarterDeck() {
+  return buildRandomStarterDeckIds().map(defId => makeCard(defId));
 }
 
-function buildStarterDeck(id) {
-  const deck = starterDeckById(id);
-  if (!deck) return [];
-  return deck.recipe.flatMap(item =>
-    Array.from({ length: item.count }, () => makeCard(item.defId, item.tier))
-  );
+function groupedDeckCards() {
+  const grouped = new Map();
+  (state.deck || []).forEach(card =>
+    grouped.set(card.defId, (grouped.get(card.defId) || 0) + 1));
+  return [...grouped.entries()].map(([defId, count]) => ({ defId, count }));
 }
 
 function starterDeckText() {
   const t = T();
-  const deck = starterDeckById(state && state.starterDeckId) || STARTER_DECKS[0];
-  const total = deck.recipe.reduce((sum, item) => sum + item.count, 0);
-  const list = deck.recipe
-    .map(item => `${t.cards[item.defId].name} ${starsText(item.tier)}×${item.count}`)
+  const list = groupedDeckCards()
+    .map(item => `${t.cards[item.defId].name}×${item.count}`)
     .join(' · ');
-  return t.starterDeck(t.deckTypes[deck.id].name, total, list);
+  return t.starterDeck(t.deckRandom, state.deck.length, list);
 }
-
-function starsText(tier) { return '★'.repeat(tier); }
 
 function hasRelic(id) { return state && state.relics.some(r => r.id === id); }
 
@@ -356,13 +351,13 @@ function newRun() {
 
   state = {
 
-    phase: 'deck-setup', deckSetupConfirmed: false, starterDeckId: null, stageIndex: 0, stones: 25, lastWon: false,
+    phase: 'deck-setup', deckSetupConfirmed: false, stageIndex: 0, stones: 25, lastWon: false,
 
-    stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 110, crit: 10, ls: 0 },
+    stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 125, crit: 10, ls: 0 },
 
     grown: { atk: 0, aspd: 0, def: 0, maxHp: 0 },
 
-    hp: 110, shield: 0, thorns: 0, critDmgBonus: 0,
+    hp: 125, shield: 0, thorns: 0, critDmgBonus: 0,
 
     ki: BALANCE.startKi, maxKi: BALANCE.maxKi, kiRegen: BALANCE.kiRegen, battleTime: 0, cardsPlayedThisBattle: 0, enrageWarned: false,
 
@@ -388,6 +383,9 @@ function newRun() {
 
   };
 
+  state.deck = buildRandomStarterDeck();
+  state.drawPile = [...state.deck];
+
   particles = []; floaters = []; slashArcs = [];
 
   impactBursts = []; auraRings = []; windStreaks = []; afterimages = []; speedLines = []; dustPuffs = [];
@@ -401,55 +399,40 @@ function newRun() {
 
 function deckStatusText() {
   const t = T();
-  const selected = starterDeckById(state.starterDeckId);
-  const name = selected ? t.deckTypes[selected.id].name : t.deckNone;
-  return t.deckFlow(name, state.deck.length, state.drawPile.length, state.hand.length, state.discardPile.length);
+  return t.deckFlow(t.deckRandom, state.deck.length, state.drawPile.length, state.hand.length, state.discardPile.length);
 }
 
 function renderDeckSetup() {
   if (!state) return;
   const t = T();
-  const selected = starterDeckById(state.starterDeckId);
+  const grouped = groupedDeckCards();
   document.getElementById('deck-setup-title').textContent = t.deckSetupTitle;
   document.getElementById('deck-status-bar').textContent = deckStatusText();
   const confirmBtn = document.getElementById('btn-deck-setup-confirm');
-  confirmBtn.textContent = selected ? t.deckSetupConfirm : t.deckSetupPickFirst;
-  confirmBtn.disabled = !selected;
-  document.getElementById('deck-setup-grid').innerHTML = STARTER_DECKS.map(deck => {
-    const info = t.deckTypes[deck.id];
-    const chips = deck.recipe.map(item =>
-      `<span class="deck-chip"><span class="deck-chip-icon">${CARD_ICONS[item.defId]}</span>${t.cards[item.defId].name} ×${item.count}</span>`
-    ).join('');
-    return `<button type="button" class="deck-type-card${state.starterDeckId === deck.id ? ' selected' : ''}" data-deck-id="${deck.id}" aria-pressed="${state.starterDeckId === deck.id}">
-      <span class="deck-type-name">${info.name}${state.starterDeckId === deck.id ? ' ✓' : ''}</span>
+  confirmBtn.textContent = t.deckSetupConfirm;
+  confirmBtn.disabled = state.deck.length === 0;
+  const chips = grouped.map(item =>
+    `<span class="deck-chip"><span class="deck-chip-icon">${CARD_ICONS[item.defId]}</span>${t.cards[item.defId].name} ×${item.count}</span>`
+  ).join('');
+  document.getElementById('deck-setup-grid').innerHTML =
+    `<div class="deck-type-card selected random-deck-card">
+      <span class="deck-type-name">${t.deckRandom} · ${state.deck.length}</span>
       <span class="deck-chip-row">${chips}</span>
-    </button>`;
-  }).join('');
-  // Card descriptions live in their own panel BELOW the deck choices,
-  // one row per card type, so nothing overlaps the deck panels.
+    </div>`;
+  // Card descriptions live in their own panel BELOW the random deck,
+  // one row per card type and one effect per card.
   const detail = document.getElementById('deck-card-detail');
   if (detail) {
-    detail.innerHTML = selected
-      ? selected.recipe.map(item => {
-          const c = t.cards[item.defId];
-          return `<div class="deck-detail-row">
-            <span class="deck-detail-icon">${CARD_ICONS[item.defId]}</span>
-            <span class="deck-detail-name">${c.name} ×${item.count}</span>
-            <span class="deck-detail-cost">${t.deckDetailCost(CARD_DEFS[item.defId].cost)}</span>
-            <span class="deck-detail-desc">${c.d[item.tier - 1]} · ${c.s[item.tier - 1]}</span>
-          </div>`;
-        }).join('')
-      : `<div class="deck-detail-empty">${t.deckDetailPick}</div>`;
+    detail.innerHTML = grouped.map(item => {
+      const c = t.cards[item.defId];
+      return `<div class="deck-detail-row">
+        <span class="deck-detail-icon">${CARD_ICONS[item.defId]}</span>
+        <span class="deck-detail-name">${c.name} ×${item.count}</span>
+        <span class="deck-detail-cost">${t.deckDetailCost(CARD_DEFS[item.defId].cost)}</span>
+        <span class="deck-detail-desc">${c.effect}</span>
+      </div>`;
+    }).join('');
   }
-  document.querySelectorAll('.deck-type-card').forEach(el => {
-    el.addEventListener('click', () => {
-      state.starterDeckId = el.dataset.deckId;
-      state.deck = buildStarterDeck(state.starterDeckId);
-      state.drawPile = [...state.deck]; state.hand = []; state.discardPile = [];
-      AudioEngine.init(); AudioEngine.playCard(1);
-      renderDeckSetup();
-    });
-  });
 }
 
 function showDeckSetup() {
@@ -615,9 +598,7 @@ function buildCardHTML(card, opts = {}) {
 
       <div class="card-body">
 
-        <div class="card-desc">${ct.d[card.tier - 1]}</div>
-
-        <div class="card-stat">${ct.s[card.tier - 1]}</div>
+        <div class="card-stat">${ct.effect}</div>
 
       </div>
 
@@ -875,8 +856,6 @@ function playHandCard(idx) {
 
   pushUndo();
 
-  const td = def.tiers[card.tier];
-
   state.ki -= def.cost;
 
   state.hand.splice(idx, 1);
@@ -885,56 +864,17 @@ function playHandCard(idx) {
 
   AudioEngine.playCard(def.cost);
 
-
   const hpPos = getHeroPos();
 
-  spawnBurst(hpPos.x, hpPos.y - 28, card.tier === 3 ? '#f5c85b' : card.tier === 2 ? '#79f2be' : '#f4f1ea', 12);
+  spawnBurst(hpPos.x, hpPos.y - 28, '#f4f1ea', 12);
 
-
-  if (td.shield) { state.shield += td.shield; pulseStat(['shd']); spawnFloater(hpPos.x, hpPos.y - 52, `${T().stats.shd} +${td.shield}`, '#ebd45c', 14); }
-
-  if (td.thorns) state.thorns += td.thorns;
-
-  if (td.heal) { state.hp = Math.min(state.stats.maxHp, state.hp + td.heal); spawnFloater(hpPos.x - 12, hpPos.y - 44, `+${td.heal}`, '#6df0a8', 15); }
-
-  if (td.gainKi) { state.ki = Math.min(state.maxKi, state.ki + td.gainKi); spawnFloater(hpPos.x + 22, hpPos.y - 46, `${T().ki} +${td.gainKi}`, '#8ef2cb', 13); }
-
-  if (td.critDmgBonus) state.critDmgBonus += td.critDmgBonus;
-
-
-  if (td.dmgMult && getAliveEnemies().length > 0) {
-    const hits = td.hits || 1;
-    startHeroAttack(() => {
-      for (let h = 0; h < hits; h++) {
-        const applyHit = () => {
-          const targets = td.aoe ? getAliveEnemies() : [getAliveEnemies()[0]].filter(Boolean);
-          targets.forEach(e => {
-            const isCrit = td.forceCrit || (Math.random() * 100 < Math.min(100, state.stats.crit));
-            const raw = state.stats.atk * td.dmgMult * (isCrit ? (1.75 + state.critDmgBonus) : 1.0);
-            dealDamageToEnemy(e, Math.max(1, Math.round(raw - (td.pierce ? e.def * 0.35 : e.def))), isCrit, td.burn || 0, td.drainRatio || 0, td.aoe);
-          });
-          renderBattleStats(); checkBattleEnd();
-        };
-        if (h === 0) applyHit(); else scheduleHit(h * 0.13, applyHit);
-      }
-    }, { crit: !!td.forceCrit });
-  }
-
-  if (td.shockwave) {
-    startHeroAttack(() => {
-      getAliveEnemies().forEach(e => dealDamageToEnemy(e, td.shockwave, false, 0, 0, true));
-      renderBattleStats(); checkBattleEnd();
-    });
-  }
-
-
+  // Exactly one permanent stat rises. No temporary shield/heal/damage/ki.
   state.cardsPlayedThisBattle = (state.cardsPlayedThisBattle || 0) + 1;
-  applyStatBoost(td.stat);
+  applyStatBoost(def.stat);
 
   drawCards(1); renderBattleStats(); renderHand(); checkBattleEnd();
 
 }
-
 
 function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, isSweep = false) {
 
@@ -2889,7 +2829,7 @@ function drawNodeMap() {
 
 // After each battle: exactly 2 permanent stat boosts to choose from.
 // Amounts scale a little with stage so late game keeps pace without
-// ever adding cards to the fixed 6-card deck.
+// ever adding cards to the random starter deck.
 function rollRewardBoosts() {
   const st = state.stageIndex;
   const pool = [
@@ -3204,10 +3144,10 @@ function renderPrep() {
 
   const grouped = {};
 
-  state.deck.forEach(c => { const k = `${c.defId}_${c.tier}`; if (!grouped[k]) grouped[k] = []; grouped[k].push(c); });
+  state.deck.forEach(c => { const k = c.defId; if (!grouped[k]) grouped[k] = []; grouped[k].push(c); });
 
   const keys = Object.keys(grouped).sort((a, b) =>
-    t.cards[a.split('_')[0]].name.localeCompare(t.cards[b.split('_')[0]].name));
+    t.cards[a].name.localeCompare(t.cards[b].name));
 
 
   // Toggle calm Step A (Reward Focus) vs Step B (3-Tab Hub)
@@ -3281,7 +3221,7 @@ function renderPrep() {
 
           <div class="deck-row-name">${ct.name}</div>
 
-          <div class="deck-row-sub">${ct.d[rep.tier - 1]} · ${ct.s[rep.tier - 1]}</div>
+          <div class="deck-row-sub">${ct.effect}</div>
 
         </div>
 
@@ -3425,7 +3365,7 @@ document.getElementById('prologue-modal').addEventListener('click', e => { if (e
 
 document.getElementById('btn-restart').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playCard(2); newRun(); });
 
-document.getElementById('btn-deck-setup-confirm').addEventListener('click', () => { if (!state.starterDeckId || state.deck.length === 0) { renderDeckSetup(); return; } AudioEngine.init(); AudioEngine.playCard(2); tryLockLandscape(); state.deckSetupConfirmed = true; startBattle(); });
+document.getElementById('btn-deck-setup-confirm').addEventListener('click', () => { if (state.deck.length === 0) { renderDeckSetup(); return; } AudioEngine.init(); AudioEngine.playCard(2); tryLockLandscape(); state.deckSetupConfirmed = true; startBattle(); });
 
 ['btn-mute', 'btn-prep-mute', 'btn-title-mute'].forEach(id => {
 

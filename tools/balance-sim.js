@@ -1,14 +1,15 @@
 'use strict';
 // Headless auto-play balance simulation. Approximates game.js combat:
 // hero auto-attack, ki regen, greedy card play, enemy attacks, and the
-// 1-of-2 permanent stat boost after each battle. Cards are never added.
+// 1-of-2 permanent stat boost after each battle. Random 6-8 card deck;
+// cards are never added and each card raises exactly one permanent stat.
 // Usage: node tools/balance-sim.js [runsPerDeck]
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8');
 const ctx = { console, Math };
 vm.createContext(ctx);
-vm.runInContext(src + ';this.__x={CARD_DEFS,CARD_IDS,HAND_SIZE,STARTER_DECKS,ENCOUNTERS,ENEMY_ARCHETYPES,pickEncounterEnemies,BALANCE};', ctx);
-const { CARD_DEFS, CARD_IDS, HAND_SIZE, STARTER_DECKS, ENCOUNTERS, ENEMY_ARCHETYPES, pickEncounterEnemies } = ctx.__x;
+vm.runInContext(src + ';this.__x={CARD_DEFS,CARD_IDS,HAND_SIZE,buildRandomStarterDeckIds,ENCOUNTERS,ENEMY_ARCHETYPES,pickEncounterEnemies,BALANCE};', ctx);
+const { CARD_DEFS, CARD_IDS, HAND_SIZE, buildRandomStarterDeckIds, ENCOUNTERS, ENEMY_ARCHETYPES, pickEncounterEnemies } = ctx.__x;
 // Balance constants come from data.js (same values the game ships).
 // Env vars override them for tuning experiments, e.g. KI_REGEN=0.6 node tools/balance-sim.js 1000
 const B = { ...ctx.__x.BALANCE };
@@ -18,7 +19,7 @@ console.log('BALANCE', JSON.stringify(B));
 
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 let uid = 1;
-const makeCard = (defId, tier = 1) => ({ uid: uid++, defId, tier });
+const makeCard = defId => ({ uid: uid++, defId });
 
 
 function rewardBoost(st, stage) {
@@ -63,27 +64,15 @@ function battle(st, stage) {
     if (e.hp <= 0) e.dead = true;
   };
   const playCard = card => {
-    const def = CARD_DEFS[card.defId], td = def.tiers[card.tier];
+    const def = CARD_DEFS[card.defId];
     st.ki -= def.cost;
     hand.splice(hand.indexOf(card), 1); discard.push(card);
-    if (td.shield) st.shield += td.shield;
-    if (td.heal) st.hp = Math.min(st.stats.maxHp, st.hp + td.heal);
-    if (td.gainKi) st.ki = Math.min(B.maxKi, st.ki + td.gainKi);
-    if (td.dmgMult && alive().length) for (let h = 0; h < (td.hits || 1); h++) {
-      const targets = td.aoe ? alive() : [alive()[0]].filter(Boolean);
-      targets.forEach(e => {
-        const crit = td.forceCrit || Math.random() < 0.10;
-        const raw = st.stats.atk * td.dmgMult * (crit ? 1.75 : 1);
-        hitEnemy(e, Math.max(1, Math.round(raw - (td.pierce ? e.def * 0.35 : e.def))), td.drainRatio || 0);
-        if (td.burn) e.burn += td.burn;
-      });
-    }
-    if (td.shockwave) alive().forEach(e => hitEnemy(e, td.shockwave));
+    // One card = one permanent stat. No temporary effect.
     cardsPlayed++;
     const mult = cardsPlayed > B.growthFullCards ? B.growthLateMult : 1;
     const so = {};
-    for (const k of Object.keys(td.stat || {}))
-      so[k] = k === 'aspd' ? +(td.stat[k] * mult).toFixed(2) : Math.max(mult < 1 ? 1 : 0, Math.round(td.stat[k] * mult));
+    for (const k of Object.keys(def.stat || {}))
+      so[k] = k === 'aspd' ? +(def.stat[k] * mult).toFixed(2) : Math.max(mult < 1 ? 1 : 0, Math.round(def.stat[k] * mult));
     if (so.atk) st.stats.atk += so.atk;
     if (so.def) st.stats.def += so.def;
     if (so.aspd) st.stats.aspd = +(st.stats.aspd + so.aspd).toFixed(2);
@@ -100,8 +89,9 @@ function battle(st, stage) {
       const afford = hand.filter(c => CARD_DEFS[c.defId].cost <= st.ki);
       if (!afford.length) break;
       const hurt = st.hp < st.stats.maxHp * 0.55;
-      const pick = (hurt && afford.find(c => CARD_DEFS[c.defId].tiers[c.tier].heal || CARD_DEFS[c.defId].tiers[c.tier].shield))
-        || afford.sort((a, b) => (CARD_DEFS[b.defId].tiers[b.tier].dmgMult || 0) - (CARD_DEFS[a.defId].tiers[a.tier].dmgMult || 0))[0];
+      const statOf = c => Object.keys(CARD_DEFS[c.defId].stat)[0];
+      const pref = hurt ? ['def', 'maxHp', 'atk', 'aspd'] : ['atk', 'aspd', 'def', 'maxHp'];
+      const pick = afford.sort((a, b) => pref.indexOf(statOf(a)) - pref.indexOf(statOf(b)))[0];
       playCard(pick);
       if (!alive().length) break;
     }
@@ -138,10 +128,10 @@ function battle(st, stage) {
     grownHp: st.stats.maxHp - grown0.maxHp, grownAspd: +(st.stats.aspd - grown0.aspd).toFixed(2) };
 }
 
-function run(deckId) {
-  const recipe = STARTER_DECKS.find(d => d.id === deckId).recipe;
-  const st = { stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 110 }, hp: 110, ki: 4, shield: 0,
-    deck: recipe.flatMap(i => Array.from({ length: i.count }, () => makeCard(i.defId, i.tier))), heroAtkCount: 0, grown: { atk: 0, aspd: 0, def: 0, maxHp: 0 } };
+function run() {
+  const recipe = buildRandomStarterDeckIds();
+  const st = { stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 125 }, hp: 125, ki: 4, shield: 0,
+    deck: recipe.map(id => makeCard(id)), heroAtkCount: 0, grown: { atk: 0, aspd: 0, def: 0, maxHp: 0 } };
   const stages = [];
   for (let stage = 0; stage < ENCOUNTERS.length; stage++) {
     const r = battle(st, stage);
@@ -154,10 +144,10 @@ function run(deckId) {
 }
 
 const runs = parseInt(process.argv[2] || '400', 10);
-for (const deck of STARTER_DECKS) {
-  const all = Array.from({ length: runs }, () => run(deck.id));
+{
+  const all = Array.from({ length: runs }, () => run());
   const cleared = all.filter(r => r.length === ENCOUNTERS.length && r[r.length - 1].win).length;
-  console.log(`\n== ${deck.id} (runs=${runs}, full clear ${(cleared / runs * 100).toFixed(1)}%)`);
+  console.log(`\n== random 6-8 deck (runs=${runs}, full clear ${(cleared / runs * 100).toFixed(1)}%)`);
   const clearedRuns = all.filter(r => r.length === ENCOUNTERS.length && r[r.length - 1].win);
   if (clearedRuns.length) {
     const tot = f => clearedRuns.reduce((a, r) => a + r.reduce((x, s) => x + f(s), 0), 0) / clearedRuns.length;

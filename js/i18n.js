@@ -13,7 +13,7 @@ const I18N = {
 
     title: '뿌리숲의 수호자',
 
-    rules: '덱 2개 중 1개 선택 · 카드 사용 = 영구 상승 · 추가 없음',
+    rules: '랜덤 덱 6~8장 · 카드 1장 = 영구 상승 1개',
 
     startBtn: '게임 시작',
 
@@ -36,32 +36,27 @@ const I18N = {
     discard: '버린 카드',
 
     deckNone: '선택 없음',
-    deckFlow: (name, total, draw, hand, discard) => `선택: ${name} · 전체 ${total}장 · 남은 덱 ${draw} · 손패 ${hand} · 버린 카드 ${discard}`,
+    deckFlow: (name, total, draw, hand, discard) => `${name} · 전체 ${total}장 · 남은 덱 ${draw} · 손패 ${hand} · 버린 카드 ${discard}`,
 
-    starterDeck: (name, total, list) => `선택한 초기 덱 '${name}' ${total}장: ${list}`,
+    starterDeck: (name, total, list) => `${name} ${total}장: ${list}`,
 
     deckSetupKicker: '전투 시작 전 · 초기 덱 설정',
 
-    deckSetupTitle: '덱 선택',
+    deckSetupTitle: '랜덤 초기 덱', deckRandom: '랜덤 덱',
 
-    deckSetupSub: '덱 2개 중 하나를 고르세요. 카드는 추가되지 않습니다.',
+    deckSetupSub: '6~8장이 랜덤으로 주어집니다. 카드는 추가되지 않습니다.',
 
-    deckSetupTotal: () => '각 덱 6장 · 손패 3장 · 영구 상승만',
+    deckSetupTotal: () => '랜덤 6~8장 · 손패 3장 · 카드마다 영구 상승 1개',
 
     deckSetupCount: n => `×${n}장`,
 
     deckSetupConfirm: '전투 시작 →',
 
-    deckSetupPickFirst: '덱 선택',
-    deckDetailPick: '덱을 고르면 아래에 카드 설명이 나옵니다.',
+    deckSetupPickFirst: '전투 시작 →',
+    deckDetailPick: '카드 설명',
     deckDetailCost: c => `기 ${c}`,
     enrageWarn: '⚠ 적이 분노합니다! 전투가 길어질수록 적 공격력 상승',
 
-    deckTypes: {
-      balanced: { name: '균형 수호자', tag: '공격과 방어를 고르게', pros: '장점: 어떤 적에게도 무난하고 합성 재료가 고르게 모입니다.', cons: '단점: 폭발적인 한 방은 약합니다.' },
-      offense: { name: '질풍 검객', tag: '빠르게 베어 넘기기', pros: '장점: 공속·치명으로 초반 전투가 가장 빠릅니다.', cons: '단점: 방어 카드가 없어 맞으면 아프게 들어옵니다.' },
-      guardian: { name: '철벽 파수꾼', tag: '버티며 체력 쌓기', pros: '장점: 보호막·회복으로 오래 버티고 후반이 단단합니다.', cons: '단점: 공격이 느려 전투가 길어집니다.' }
-    },
     deckRule: (total, handSize) => `현재 덱 ${total}장 전체를 섞은 뒤 ${handSize}장을 뽑습니다. 카드 1장을 쓰면 버린 카드로 이동하고 새 카드 1장을 뽑습니다. 남은 덱이 비면 버린 카드를 섞어 덱으로 되돌립니다.`,
 
     rewardBasisEarly: '보상 후보 기준: 초반에는 보유 2장인 카드 1종을 합성 후보로 보장하고, 나머지는 등급 가중치로 뽑습니다. 선택한 1장만 덱에 추가됩니다.',
@@ -192,7 +187,7 @@ const I18N = {
 
     endLossEpilogue: '등불의 불빛은 깊은 안개 속에서 스러졌으나, 네가 남긴 작은 씨앗은 어둠 아래에서 다음 계절의 수호자를 기다린다.',
 
-    endTopCards: '내 덱 (6장 고정)',
+    endTopCards: '내 덱',
 
     endMeta: (d, r) => `최종 덱: ${d}장 · 보유 유물: ${r}개`,
 
@@ -225,21 +220,21 @@ const I18N = {
 
     cards: {
 
-      blade: { name: '검기', d: ['피해 100%', '피해 170% (관통)', '2연타 150%+화상4'], s: ['영구 공격 +3', '영구 공격 +8', '영구 공격 +18'], sh: ['공격+3', '공격+8', '공격+18'], lad: '★+3 · ★★+8 · ★★★+18' },
+      blade: { name: '검기', effect: '영구 공격 +4' },
 
-      gale: { name: '질풍', d: ['피해 80%', '피해 115% · 기+1', '2연타 110% · 기+2'], s: ['영구 속도 +36%', '영구 속도 +39%', '영구 속도 +76%'], sh: ['속도+36%', '속도+39%', '속도+76%'], lad: '★+36% · ★★+39% · ★★★+76%' },
+      gale: { name: '질풍', effect: '영구 속도 +25%' },
 
-      iron: { name: '철갑', d: ['보호막 +8', '보호막 +18', '보호막+40 · 반사12'], s: ['영구 방어 +2', '영구 방어 +5', '영구 방어 +12'], sh: ['방어+2', '방어+5', '방어+12'], lad: '★+2 · ★★+5 · ★★★+12' },
+      iron: { name: '철갑', effect: '영구 방어 +2' },
 
-      vital: { name: '생명력', d: ['회복 +14', '회복 +32', '회복+65 · 보호막20'], s: ['영구 최대체력 +10', '영구 최대체력 +24', '영구 최대체력 +55'], sh: ['체력+10', '체력+24', '체력+55'], lad: '★+10 · ★★+24 · ★★★+55' },
+      vital: { name: '생명력', effect: '영구 최대체력 +12' },
 
-      keen: { name: '예리함', d: ['피해 85%', '확정 치명 140%', '확정 치명 210%'], s: ['영구 공격 +6', '영구 공격 +9', '영구 공격 +14'], sh: ['공격+6', '공격+9', '공격+14'], lad: '★+6 · ★★+9 · ★★★+14' },
+      keen: { name: '예리함', effect: '영구 공격 +7' },
 
-      drain: { name: '흡혼', d: ['흡혈 타격 110%', '흡혈180% · 회복10', '강흡혈260% · 회복25'], s: ['영구 최대체력 +10', '영구 최대체력 +24', '영구 최대체력 +50'], sh: ['체력+10', '체력+24', '체력+50'], lad: '★+10 · ★★+24 · ★★★+50' },
+      drain: { name: '혼력', effect: '영구 최대체력 +20' },
 
-      flame: { name: '화염', d: ['전체 80%+화상4', '전체145%+화상10', '전체220%+화상22'], s: ['영구 공격 +2', '영구 공격 +5', '영구 공격 +12'], sh: ['공격+2', '공격+5', '공격+12'], lad: '★+2 · ★★+5 · ★★★+12' },
+      flame: { name: '화염', effect: '영구 공격 +6' },
 
-      aegis: { name: '수호', d: ['보호막 +16', '보호막 +36', '보호막+75 · 충격30'], s: ['방어+2 · 체력+6', '방어+5 · 체력+15', '방어+12 · 체력+40'], sh: ['방2/체6', '방5/체15', '방12/체40'], lad: '★방2/체6 · ★★방5/체15 · ★★★방12/체40' }
+      aegis: { name: '수호', effect: '영구 방어 +4' }
 
     },
 
@@ -332,7 +327,7 @@ const I18N = {
 
     title: 'Rootwood Guardian',
 
-    rules: 'Pick 1 of 2 decks · cards raise stats permanently · no additions',
+    rules: 'Random 6-8 card deck · one card = one permanent stat',
 
     startBtn: 'Start Run',
 
@@ -357,30 +352,25 @@ const I18N = {
     deckNone: 'None',
     deckFlow: (name, total, draw, hand, discard) => `Deck: ${name} · total ${total} · draw ${draw} · hand ${hand} · discard ${discard}`,
 
-    starterDeck: (name, total, list) => `Chosen starter deck '${name}' (${total}): ${list}`,
+    starterDeck: (name, total, list) => `${name} (${total}): ${list}`,
 
     deckSetupKicker: 'Before battle · Starter deck',
 
-    deckSetupTitle: 'Choose deck',
+    deckSetupTitle: 'Random starter deck', deckRandom: 'Random deck',
 
-    deckSetupSub: 'Pick one of three 6-card decks. Your choice starts the first battle; rewards add one card at a time.',
+    deckSetupSub: 'You receive a random 6-8 card deck. Cards are never added.',
 
-    deckSetupTotal: () => '6 cards each · hand of 3 · grows by rewards',
+    deckSetupTotal: () => 'Random 6-8 cards · hand of 3 · one permanent stat per card',
 
     deckSetupCount: n => `×${n}`,
 
     deckSetupConfirm: 'Start battle →',
 
-    deckSetupPickFirst: 'Choose deck',
-    deckDetailPick: 'Pick a deck to see its card descriptions below.',
+    deckSetupPickFirst: 'Start battle →',
+    deckDetailPick: 'Card effects',
     deckDetailCost: c => `Ki ${c}`,
     enrageWarn: '⚠ Enemies enrage! Their attack rises the longer the battle lasts',
 
-    deckTypes: {
-      balanced: { name: 'Balanced Guardian', tag: 'Even attack and defense', pros: 'Pros: steady against anything; merge fodder comes evenly.', cons: 'Cons: no explosive burst.' },
-      offense: { name: 'Gale Swordsman', tag: 'Cut them down fast', pros: 'Pros: fastest early fights with speed and crit.', cons: 'Cons: no defense cards, hits hurt.' },
-      guardian: { name: 'Ironwall Warden', tag: 'Endure and stack HP', pros: 'Pros: shields and healing; very sturdy late.', cons: 'Cons: slow attacks, longer fights.' }
-    },
     deckRule: (total, handSize) => `Shuffle all ${total} cards, then draw ${handSize}. Playing a card sends it to discard and draws 1. When the draw pile empties, shuffle discard back into the deck.`,
 
     rewardBasisEarly: 'Reward pool: early on, one card you already own twice is guaranteed as a merge candidate; the rest use rarity weights. Only the chosen card joins your deck.',
@@ -511,7 +501,7 @@ const I18N = {
 
     endLossEpilogue: 'Your lantern dimmed in the deep mist, yet the small seed you left behind waits beneath the soil for the next guardian.',
 
-    endTopCards: 'Highest-Tier Cards Forged',
+    endTopCards: 'My deck',
 
     endMeta: (d, r) => `Deck: ${d} cards · Relics: ${r}`,
 
@@ -544,21 +534,21 @@ const I18N = {
 
     cards: {
 
-      blade: { name: 'Blade Qi', d: ['DMG 100%', 'DMG 170% (Pierce)', '2x 150% + Burn 4'], s: ['Perm ATK +3', 'Perm ATK +8', 'Perm ATK +18'], sh: ['ATK+3', 'ATK+8', 'ATK+18'], lad: '★+3 · ★★+8 · ★★★+18' },
+      blade: { name: 'Blade Qi', effect: 'Permanent ATK +4' },
 
-      gale: { name: 'Gale Step', d: ['DMG 80%', 'DMG 115% · Ki +1', '2x 110% · Ki +2'], s: ['Perm Speed +36%', 'Perm Speed +39%', 'Perm Speed +76%'], sh: ['SPD+36%', 'SPD+39%', 'SPD+76%'], lad: '★+36% · ★★+39% · ★★★+76%' },
+      gale: { name: 'Gale Step', effect: 'Permanent Speed +25%' },
 
-      iron: { name: 'Ironbark', d: ['Shield +8', 'Shield +18', 'Shield +40 · Thorn 12'], s: ['Perm DEF +2', 'Perm DEF +5', 'Perm DEF +12'], sh: ['DEF+2', 'DEF+5', 'DEF+12'], lad: '★+2 · ★★+5 · ★★★+12' },
+      iron: { name: 'Ironbark', effect: 'Permanent DEF +2' },
 
-      vital: { name: 'Vitality', d: ['Heal +14', 'Heal +32', 'Heal +65 · Shd 20'], s: ['Perm Max HP +10', 'Perm Max HP +24', 'Perm Max HP +55'], sh: ['HP+10', 'HP+24', 'HP+55'], lad: '★+10 · ★★+24 · ★★★+55' },
+      vital: { name: 'Vitality', effect: 'Permanent Max HP +12' },
 
-      keen: { name: 'Keen Eye', d: ['DMG 85%', 'Guar. Crit 140%', 'Guar. Crit 210%'], s: ['Perm ATK +6', 'Perm ATK +9', 'Perm ATK +14'], sh: ['ATK+6', 'ATK+9', 'ATK+14'], lad: '★+6 · ★★+9 · ★★★+14' },
+      keen: { name: 'Keen Eye', effect: 'Permanent ATK +7' },
 
-      drain: { name: 'Soul Sip', d: ['Drain 110%', 'Drain 180% · +10HP', 'Drain 260% · +25HP'], s: ['Perm Max HP +10', 'Perm Max HP +24', 'Perm Max HP +50'], sh: ['HP+10', 'HP+24', 'HP+50'], lad: '★+10 · ★★+24 · ★★★+50' },
+      drain: { name: 'Soul Vigor', effect: 'Permanent Max HP +20' },
 
-      flame: { name: 'Lantern Fire', d: ['AoE 80% + Burn 4', 'AoE 145% + Burn 10', 'AoE 220% + Burn 22'], s: ['Perm ATK +2', 'Perm ATK +5', 'Perm ATK +12'], sh: ['ATK+2', 'ATK+5', 'ATK+12'], lad: '★+2 · ★★+5 · ★★★+12' },
+      flame: { name: 'Lantern Fire', effect: 'Permanent ATK +6' },
 
-      aegis: { name: 'Root Aegis', d: ['Shield +16', 'Shield +36', 'Shd +75 · Pulse 30'], s: ['DEF+2 · HP+6', 'DEF+5 · HP+15', 'DEF+12 · HP+40'], sh: ['D2/H6', 'D5/H15', 'D12/H40'], lad: '★D2/H6 · ★★D5/H15 · ★★★D12/H40' }
+      aegis: { name: 'Root Aegis', effect: 'Permanent DEF +4' }
 
     },
 
@@ -651,7 +641,7 @@ const I18N = {
 
     title: '根林守护者',
 
-    rules: '2组选1 · 用卡永久提升 · 不加卡',
+    rules: '随机6~8张卡组 · 一张卡 = 一个永久提升',
 
     startBtn: '开始游戏',
 
@@ -674,32 +664,27 @@ const I18N = {
     discard: '弃牌',
 
     deckNone: '未选择',
-    deckFlow: (name, total, draw, hand, discard) => `已选: ${name} · 共${total}张 · 剩余${draw} · 手牌${hand} · 弃牌${discard}`,
+    deckFlow: (name, total, draw, hand, discard) => `${name} · 共${total}张 · 剩余${draw} · 手牌${hand} · 弃牌${discard}`,
 
-    starterDeck: (name, total, list) => `已选初始卡组「${name}」${total}张：${list}`,
+    starterDeck: (name, total, list) => `${name} ${total}张：${list}`,
 
     deckSetupKicker: '战斗开始前 · 初始卡组',
 
-    deckSetupTitle: '选择卡组',
+    deckSetupTitle: '随机初始卡组', deckRandom: '随机卡组',
 
-    deckSetupSub: '从三种6张卡组中选一种。所选卡组开启首战，奖励每次增加1张。',
+    deckSetupSub: '随机获得6~8张卡。不会再加入新卡。',
 
-    deckSetupTotal: () => '每组6张 · 手牌3张 · 靠奖励成长',
+    deckSetupTotal: () => '随机6~8张 · 手牌3张 · 每张卡一个永久提升',
 
     deckSetupCount: n => `×${n}张`,
 
     deckSetupConfirm: '开始战斗 →',
 
-    deckSetupPickFirst: '选择卡组',
-    deckDetailPick: '选择卡组后，下方会显示卡牌说明。',
+    deckSetupPickFirst: '开始战斗 →',
+    deckDetailPick: '卡牌效果',
     deckDetailCost: c => `气 ${c}`,
     enrageWarn: '⚠ 敌人狂怒！战斗越久，敌人攻击力越高',
 
-    deckTypes: {
-      balanced: { name: '均衡守护者', tag: '攻防均衡', pros: '优点：应对任何敌人都不差，合成材料均匀。', cons: '缺点：爆发不足。' },
-      offense: { name: '疾风剑客', tag: '快速斩杀', pros: '优点：攻速与暴击让前期战斗最快。', cons: '缺点：没有防御牌，挨打很疼。' },
-      guardian: { name: '铁壁守望者', tag: '坚守叠生命', pros: '优点：护盾与回复，后期非常坚固。', cons: '缺点：攻击缓慢，战斗拖长。' }
-    },
     deckRule: (total, handSize) => `将当前${total}张卡全部洗牌后抽${handSize}张。打出一张进入弃牌堆并补抽1张；剩余牌库抽空后将弃牌洗回。`,
 
     rewardBasisEarly: '奖励候选规则：前期保证出现一种已持有2张的合成候选，其余按稀有度权重抽取。只有选中的1张加入卡组。',
@@ -830,7 +815,7 @@ const I18N = {
 
     endLossEpilogue: '灯火虽在深雾中熄灭，但你留下的微光种子正于泥土下静候下一位守护者。',
 
-    endTopCards: '最高星级卡牌',
+    endTopCards: '我的卡组',
 
     endMeta: (d, r) => `最终卡组：${d}张 · 遗物：${r}个`,
 
@@ -863,21 +848,21 @@ const I18N = {
 
     cards: {
 
-      blade: { name: '剑气', d: ['伤害 100%', '伤害 170%(穿透)', '2连击150%+灼烧4'], s: ['永久攻击 +3', '永久攻击 +8', '永久攻击 +18'], sh: ['攻击+3', '攻击+8', '攻击+18'], lad: '★+3 · ★★+8 · ★★★+18' },
+      blade: { name: '剑气', effect: '永久攻击 +4' },
 
-      gale: { name: '疾风', d: ['伤害 80%', '伤害115% · 气+1', '2连击110% · 气+2'], s: ['永久速度 +36%', '永久速度 +39%', '永久速度 +76%'], sh: ['速度+36%', '速度+39%', '速度+76%'], lad: '★+36% · ★★+39% · ★★★+76%' },
+      gale: { name: '疾风', effect: '永久速度 +25%' },
 
-      iron: { name: '铁甲', d: ['护盾 +8', '护盾 +18', '护盾+40 · 反伤12'], s: ['永久防御 +2', '永久防御 +5', '永久防御 +12'], sh: ['防御+2', '防御+5', '防御+12'], lad: '★+2 · ★★+5 · ★★★+12' },
+      iron: { name: '铁甲', effect: '永久防御 +2' },
 
-      vital: { name: '生机', d: ['回复 +14', '回复 +32', '回复+65 · 护盾20'], s: ['永久生命 +10', '永久生命 +24', '永久生命 +55'], sh: ['生命+10', '生命+24', '生命+55'], lad: '★+10 · ★★+24 · ★★★+55' },
+      vital: { name: '生机', effect: '永久生命 +12' },
 
-      keen: { name: '锐意', d: ['伤害 85%', '必暴 140%', '必暴 210%'], s: ['永久攻击 +6', '永久攻击 +9', '永久攻击 +14'], sh: ['攻击+6', '攻击+9', '攻击+14'], lad: '★+6 · ★★+9 · ★★★+14' },
+      keen: { name: '锐意', effect: '永久攻击 +7' },
 
-      drain: { name: '噬魂', d: ['吸血击 110%', '吸血180%·回10', '强吸血260%·回25'], s: ['永久生命 +10', '永久生命 +24', '永久生命 +50'], sh: ['生命+10', '生命+24', '生命+50'], lad: '★+10 · ★★+24 · ★★★+50' },
+      drain: { name: '魂力', effect: '永久生命 +20' },
 
-      flame: { name: '灯焰', d: ['全体80%+灼烧4', '全体145%+灼烧10', '全体220%+灼烧22'], s: ['永久攻击 +2', '永久攻击 +5', '永久攻击 +12'], sh: ['攻击+2', '攻击+5', '攻击+12'], lad: '★+2 · ★★+5 · ★★★+12' },
+      flame: { name: '灯焰', effect: '永久攻击 +6' },
 
-      aegis: { name: '根护', d: ['护盾 +16', '护盾 +36', '护盾+75 · 震波30'], s: ['防御+2 · 生命+6', '防御+5 · 生命+15', '防御+12 · 生命+40'], sh: ['防2/生6', '防5/生15', '防12/生40'], lad: '★防2/生6 · ★★防5/生15 · ★★★防12/生40' }
+      aegis: { name: '根护', effect: '永久防御 +4' }
 
     },
 

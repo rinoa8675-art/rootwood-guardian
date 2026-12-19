@@ -90,23 +90,23 @@ const CARD_ICONS = {
 /* ================= CARD & RELIC MECHANICS ================= */
 
 const CARD_DEFS = {
-  // Four core stats only: atk / def / maxHp / aspd. Crit and lifesteal are
-  // card effects (forceCrit, drainRatio), not growing stats.
-  blade: { id: 'blade', rarity: 'common', cost: 2, color: '#dc4c59', tiers: { 1: { stat: { atk: 3 }, dmgMult: 1.0, hits: 1 }, 2: { stat: { atk: 8 }, dmgMult: 1.7, hits: 1, pierce: true }, 3: { stat: { atk: 18 }, dmgMult: 1.5, hits: 2, burn: 4, pierce: true } } },
-  gale:  { id: 'gale',  rarity: 'rare', cost: 2, color: '#57c268', tiers: { 1: { stat: { aspd: 0.26 }, dmgMult: 0.8, hits: 1 }, 2: { stat: { aspd: 0.28 }, dmgMult: 1.15, hits: 1, gainKi: 1 }, 3: { stat: { aspd: 0.55 }, dmgMult: 1.1, hits: 2, gainKi: 2 } } },
-  iron:  { id: 'iron',  rarity: 'common', cost: 2, color: '#708ca8', tiers: { 1: { stat: { def: 2 }, shield: 8 }, 2: { stat: { def: 5 }, shield: 18 }, 3: { stat: { def: 12 }, shield: 40, thorns: 12 } } },
-  vital: { id: 'vital', rarity: 'rare', cost: 2, color: '#eb637c', tiers: { 1: { stat: { maxHp: 10 }, heal: 14 }, 2: { stat: { maxHp: 24 }, heal: 32 }, 3: { stat: { maxHp: 55 }, heal: 65, shield: 20 } } },
-  keen:  { id: 'keen',  rarity: 'epic', cost: 2, color: '#f09b38', tiers: { 1: { stat: { atk: 6 }, dmgMult: 0.85, hits: 1 }, 2: { stat: { atk: 9 }, dmgMult: 1.4, hits: 1, forceCrit: true }, 3: { stat: { atk: 14 }, dmgMult: 2.1, hits: 1, forceCrit: true, critDmgBonus: 0.4 } } },
-  drain: { id: 'drain', rarity: 'legendary', cost: 3, color: '#a864bd', tiers: { 1: { stat: { maxHp: 10 }, dmgMult: 1.1, hits: 1, drainRatio: 0.35 }, 2: { stat: { maxHp: 24 }, dmgMult: 1.8, hits: 1, drainRatio: 0.5, heal: 10 }, 3: { stat: { maxHp: 50 }, dmgMult: 2.6, hits: 1, drainRatio: 0.65, heal: 25 } } },
-  flame: { id: 'flame', rarity: 'legendary', cost: 3, color: '#e86b38', tiers: { 1: { stat: { atk: 2 }, dmgMult: 0.8, aoe: true, burn: 4 }, 2: { stat: { atk: 5 }, dmgMult: 1.45, aoe: true, burn: 10 }, 3: { stat: { atk: 12 }, dmgMult: 2.2, aoe: true, burn: 22, gainKi: 1 } } },
-  aegis: { id: 'aegis', rarity: 'epic', cost: 3, color: '#ebd45c', tiers: { 1: { stat: { def: 2, maxHp: 6 }, shield: 16 }, 2: { stat: { def: 5, maxHp: 15 }, shield: 36 }, 3: { stat: { def: 12, maxHp: 40 }, shield: 75, shockwave: 30 } } }
+  // One card, one permanent stat. No temporary shield/heal/damage/ki effect
+  // is attached to a card, and no card raises two stats at once.
+  blade: { id: 'blade', cost: 2, color: '#dc4c59', stat: { atk: 4 } },
+  gale:  { id: 'gale',  cost: 2, color: '#57c268', stat: { aspd: 0.18 } },
+  iron:  { id: 'iron',  cost: 2, color: '#708ca8', stat: { def: 2 } },
+  vital: { id: 'vital', cost: 2, color: '#eb637c', stat: { maxHp: 12 } },
+  keen:  { id: 'keen',  cost: 3, color: '#f09b38', stat: { atk: 7 } },
+  drain: { id: 'drain', cost: 3, color: '#a864bd', stat: { maxHp: 20 } },
+  flame: { id: 'flame', cost: 3, color: '#e86b38', stat: { atk: 6 } },
+  aegis: { id: 'aegis', cost: 3, color: '#ebd45c', stat: { def: 4 } }
 };
 
 const CARD_IDS = Object.keys(CARD_DEFS);
 
-// Simple start: pick 1 of 2 fixed 6-card decks, hand of 3.
-// Cards are never added. Playing a card permanently raises a stat, and
-// after each battle the player picks 1 of 2 permanent stat boosts.
+// Simple start: a random 6-8 card deck, hand of 3. There is no deck-type
+// choice. Cards are never added. Playing a card permanently raises exactly
+// one stat, and after each battle the player picks 1 of 2 permanent boosts.
 const HAND_SIZE = 3;
 
 // Single source of truth for combat pacing. game.js and tools/balance-sim.js
@@ -123,9 +123,9 @@ const BALANCE = {
   kiRegen: 0.72,
   startKi: 2,
   maxKi: 10,
-  enemyHpScale: 0.24,
-  enemyAtkScale: 0.085,
-  bossAtkScale: 0.085,
+  enemyHpScale: 0.15,
+  enemyAtkScale: 0.06,
+  bossAtkScale: 0.06,
   bossHpScale: 0.10,
   enrageStartSec: 9,
   enragePerSec: 0.04,
@@ -135,20 +135,40 @@ const BALANCE = {
   // Post-battle 1-of-2 permanent boost amounts (stage = cleared stage count).
   boostAtk: 7, boostDef: 3, boostHp: 24, boostAspd: 0.14
 };
-const STARTER_DECKS = [
-  { id: 'balanced', recipe: [
-    { defId: 'blade', tier: 1, count: 2 },
-    { defId: 'iron', tier: 1, count: 2 },
-    { defId: 'gale', tier: 1, count: 1 },
-    { defId: 'vital', tier: 1, count: 1 }
-  ] },
-  { id: 'offense', recipe: [
-    { defId: 'blade', tier: 1, count: 2 },
-    { defId: 'gale', tier: 1, count: 2 },
-    { defId: 'keen', tier: 1, count: 1 },
-    { defId: 'vital', tier: 1, count: 1 }
-  ] }
+const STARTER_DECK_MIN = 6;
+const STARTER_DECK_MAX = 8;
+// Weighted random pool. Defense cards (iron/aegis) stay in the pool.
+const STARTER_CARD_POOL = [
+  ['blade', 3], ['gale', 2], ['iron', 3], ['vital', 2],
+  ['keen', 1], ['drain', 1], ['flame', 1], ['aegis', 2]
 ];
+function pickWeightedCard(random) {
+  const total = STARTER_CARD_POOL.reduce((sum, [, w]) => sum + w, 0);
+  let roll = random() * total;
+  for (const [id, weight] of STARTER_CARD_POOL) {
+    roll -= weight;
+    if (roll < 0) return id;
+  }
+  return STARTER_CARD_POOL[STARTER_CARD_POOL.length - 1][0];
+}
+function buildRandomStarterDeckIds(random = Math.random) {
+  const size = STARTER_DECK_MIN +
+    Math.floor(random() * (STARTER_DECK_MAX - STARTER_DECK_MIN + 1));
+  // Keep a random deck playable: seed one attack card and one defense card,
+  // fill the rest from the weighted pool, then shuffle the order.
+  const attackIds = ['blade', 'keen', 'flame'];
+  const defenseIds = ['iron', 'aegis'];
+  const ids = [
+    attackIds[Math.floor(random() * attackIds.length)],
+    defenseIds[Math.floor(random() * defenseIds.length)]
+  ];
+  while (ids.length < size) ids.push(pickWeightedCard(random));
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+  }
+  return ids;
+}
 
 
 const RELIC_DEFS = [

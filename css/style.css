@@ -826,3 +826,9 @@ html.force-landscape .deck-detail-row, html.force-landscape .deck-detail-empty {
 .boost-main { font-size: 17px; font-weight: 900; }
 .boost-now { font-size: 11.5px; color: var(--subtext); }
 #btn-undo-battle:disabled, #btn-undo-prep:disabled { opacity: 0.35; }
+
+/* Random starter deck: one panel, descriptions below, one effect per card. */
+.deck-setup-grid { grid-template-columns: minmax(0, 1fr); }
+.random-deck-card { cursor: default; }
+.card-body { justify-content: center; }
+.card-stat { font-size: 10.5px; padding: 5px 4px; }
