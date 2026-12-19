@@ -70,23 +70,13 @@ function applyStaticI18N() {
 
   document.getElementById('btn-prologue-skip').textContent = t.prologueSkip;
 
-  document.getElementById('ui-merge-lbl').textContent = t.mergeLbl;
-
-  document.getElementById('btn-merge-close').textContent = t.confirm;
-
   document.getElementById('ui-relic-head').textContent = t.relicHead;
 
   document.getElementById('ui-reward-head').textContent = t.rewardHead;
 
-  document.getElementById('ui-shop-head').textContent = t.shopHead;
-
   document.getElementById('btn-next-battle').textContent = t.nextBtn;
 
-  document.getElementById('btn-skip-reward').textContent = t.skipReward;
-
   document.getElementById('tab-lbl-deck').textContent = t.tabDeck;
-
-  document.getElementById('tab-lbl-shop').textContent = t.tabShop;
 
   document.getElementById('tab-lbl-route').textContent = t.tabRoute;
 
@@ -108,25 +98,8 @@ function applyStaticI18N() {
     `<div class="legend-item"><span class="legend-dot" style="background:#f472b6;"></span>${t.tags.current}</div>`;
 
 
-  document.getElementById('deck-sort-bar').innerHTML =
-
-    `<button class="sort-pill ${deckSortMode === 'merge' ? 'active' : ''}" data-sort="merge">${t.sortMerge}</button>` +
-
-    `<button class="sort-pill ${deckSortMode === 'tier' ? 'active' : ''}" data-sort="tier">${t.sortTier}</button>` +
-
-    `<button class="sort-pill ${deckSortMode === 'name' ? 'active' : ''}" data-sort="name">${t.sortName}</button>`;
-
-  document.querySelectorAll('#deck-sort-bar .sort-pill').forEach(btn => {
-
-    btn.addEventListener('click', () => {
-
-      deckSortMode = btn.getAttribute('data-sort');
-
-      if (state && state.phase === 'prep') renderPrep();
-
-    });
-
-  });
+  document.getElementById('btn-undo-battle').textContent = t.undoBtn;
+  document.getElementById('btn-undo-prep').textContent = t.undoBtn;
 
 
   document.querySelectorAll('.lang-btn').forEach(b => {
@@ -207,7 +180,7 @@ let worldScroll = 0, scrollSpeed = 14;
 
 let loreTimerId = null, uxToastTimer = null;
 
-let deckSortMode = 'merge';
+let undoStack = [];
 
 
 function makeCard(defId, tier = 1) { return { uid: 'c' + (uidCounter++), defId, tier }; }
@@ -237,6 +210,49 @@ function starterDeckText() {
 function starsText(tier) { return '★'.repeat(tier); }
 
 function hasRelic(id) { return state && state.relics.some(r => r.id === id); }
+
+/* ================= UNDO =================
+   One snapshot stack for the current phase (battle or prep). Pushed BEFORE
+   a card play or a prep choice, so a mis-tap can be taken back. Cleared
+   when entering a new battle or prep phase. */
+function snapshotState() {
+  return {
+    state: JSON.parse(JSON.stringify(state, (k, v) => typeof v === 'function' ? undefined : v)),
+    prepStep, prepTab, uidCounter
+  };
+}
+function pushUndo() {
+  if (!state) return;
+  undoStack.push(snapshotState());
+  if (undoStack.length > 20) undoStack.shift();
+  updateUndoButtons();
+}
+function updateUndoButtons() {
+  const off = undoStack.length === 0;
+  ['btn-undo-battle', 'btn-undo-prep'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = off;
+  });
+}
+function undoLast() {
+  const snap = undoStack.pop();
+  if (!snap) return;
+  state = snap.state;
+  state.relics = (state.relics || []).map(r => RELIC_DEFS.find(d => d.id === r.id)).filter(Boolean);
+  prepStep = snap.prepStep; prepTab = snap.prepTab; uidCounter = snap.uidCounter;
+  pendingHits = []; heroAttack = { t: 999, dur: 0.58, hitAt: 0.30, crit: false };
+  undoStack = [];
+
+  particles = []; floaters = []; slashArcs = []; impactBursts = []; auraRings = [];
+  if (state.phase === 'battle') {
+    showScreen('battle'); renderKi(); renderBattleStats(); renderHand();
+    document.getElementById('battle-stones').textContent = state.stones;
+  } else if (state.phase === 'prep') {
+    showScreen('prep'); renderPrep();
+  }
+  updateUndoButtons();
+  showToast(T().undoDone);
+}
 
 function shuffle(arr) {
 
@@ -356,15 +372,15 @@ function newRun() {
 
     drawPile: [], hand: [], discardPile: [],
 
-    enemies: [], relics: [], mergesCount: 0, purgedCount: 0, purgedThisPrep: false, routeChoice: 'std', heroAtkCount: 0,
+    enemies: [], relics: [], routeChoice: 'std', heroAtkCount: 0,
 
     battleActive: false, waveCleared: false, burnTickTimer: 0,
 
-    rewardCards: [], rewardTaken: false,
+    rewardBoosts: [], rewardTaken: false,
 
     relicChoices: [], relicTaken: false,
 
-    shopCards: [], shopHealed: false,
+    healUsed: false,
 
     storyStageKey: null, storyResolvedText: '',
 
@@ -571,19 +587,13 @@ function buildCardHTML(card, opts = {}) {
 
   const ct = T().cards[card.defId];
 
-  const rKey = def.rarity || 'common';
-
-  const classes = ['game-card', `tier-${card.tier}`, `ctype-${def.id}`, `rarity-${rKey}`];
+  const classes = ['game-card', `ctype-${def.id}`];
 
   if (opts.playable) classes.push('playable');
 
   if (opts.unplayable) classes.push('unplayable');
 
-  if (opts.mergeReady) classes.push('merge-ready');
-
   const hotkey = opts.hotkey ? `<span class="card-hotkey">${opts.hotkey}</span>` : '';
-
-  const ladder = opts.showLadder ? `<div class="card-tier-ladder">${ct.lad}</div>` : '';
 
   return `
 
@@ -594,8 +604,6 @@ function buildCardHTML(card, opts = {}) {
         <div class="card-title-wrap">
 
           <span class="card-name">${ct.name}</span>
-
-          <span class="card-stars">${starsText(card.tier)}</span>
 
         </div>
 
@@ -611,10 +619,6 @@ function buildCardHTML(card, opts = {}) {
 
         <div class="card-stat">${ct.s[card.tier - 1]}</div>
 
-        <div style="margin-top:1px;"><span class="rarity-pill">${T().rarity[rKey]}</span></div>
-
-        ${ladder}
-
       </div>
 
       ${hotkey}
@@ -622,25 +626,6 @@ function buildCardHTML(card, opts = {}) {
     </div>
 
   `;
-
-}
-
-
-function ownershipBadgeHTML(card) {
-
-  const t = T();
-
-  if (card.tier >= 3) return `<div class="own-badge none">${t.ownMax}</div>`;
-
-  const cnt = countCards(card.defId, card.tier);
-
-  const st = starsText(card.tier), nxt = starsText(card.tier + 1);
-
-  if (cnt >= 2) return `<div class="own-badge complete">${t.ownComplete(cnt, st, nxt)}</div>`;
-
-  if (cnt === 1) return `<div class="own-badge one">${t.ownOne(st)}</div>`;
-
-  return `<div class="own-badge none">${t.ownNone}</div>`;
 
 }
 
@@ -660,6 +645,8 @@ function startBattle() {
   }
 
   const enc = ENCOUNTERS[state.stageIndex];
+
+  undoStack = [];
 
   state.phase = 'battle';
 
@@ -824,6 +811,7 @@ function renderHand() {
   document.getElementById('discard-count').textContent = `${t.discard} ${state.discardPile.length}`;
   document.getElementById('deck-flow').textContent =
     deckStatusText();
+  updateUndoButtons();
 
 }
 
@@ -884,6 +872,8 @@ function playHandCard(idx) {
   const def = CARD_DEFS[card.defId];
 
   if (state.ki < def.cost) return;
+
+  pushUndo();
 
   const td = def.tiers[card.tier];
 
@@ -2897,83 +2887,31 @@ function drawNodeMap() {
 
 /* ================= PREP PHASE & MERGE ================= */
 
-function countCards(defId, tier) { return state.deck.filter(c => c.defId === defId && c.tier === tier).length; }
-
-function getMergeableGroups() {
-
-  const map = {};
-
-  state.deck.forEach(c => { const k = `${c.defId}_${c.tier}`; if (!map[k]) map[k] = []; map[k].push(c); });
-
-  return Object.values(map).filter(l => l[0].tier < 3 && l.length >= 3).map(l => ({ defId: l[0].defId, tier: l[0].tier, count: l.length }));
-
+// After each battle: exactly 2 permanent stat boosts to choose from.
+// Amounts scale a little with stage so late game keeps pace without
+// ever adding cards to the fixed 6-card deck.
+function rollRewardBoosts() {
+  const st = state.stageIndex;
+  const pool = [
+    { stat: 'atk', amount: BALANCE.boostAtk + st },
+    { stat: 'def', amount: BALANCE.boostDef + Math.floor(st / 2) },
+    { stat: 'maxHp', amount: BALANCE.boostHp + st * 3 },
+    { stat: 'aspd', amount: BALANCE.boostAspd }
+  ];
+  return shuffle(pool).slice(0, 2);
 }
 
-
-function pickWeightedCardId(exclude) {
-
-  const stage = state ? state.stageIndex : 0;
-
-  const weights = stage <= 1
-
-    ? { common: 44, rare: 34, epic: 16, legendary: 6 }
-
-    : stage <= 4
-
-      ? { common: 28, rare: 32, epic: 26, legendary: 14 }
-
-      : { common: 18, rare: 26, epic: 32, legendary: 24 };
-
-  const pool = CARD_IDS.filter(id => !exclude.includes(id));
-
-  const total = pool.reduce((sum, id) => sum + weights[CARD_DEFS[id].rarity || 'common'], 0);
-
-  let r = Math.random() * total;
-
-  for (const id of pool) {
-
-    r -= weights[CARD_DEFS[id].rarity || 'common'];
-
-    if (r <= 0) return id;
-
+function applyRewardBoost(boost) {
+  const s = state;
+  if (boost.stat === 'aspd') {
+    s.stats.aspd = +(s.stats.aspd + boost.amount).toFixed(2);
+    s.grown.aspd = +(s.grown.aspd + boost.amount).toFixed(2);
+  } else {
+    s.stats[boost.stat] += boost.amount;
+    s.grown[boost.stat] += boost.amount;
+    if (boost.stat === 'maxHp') s.hp = Math.min(s.stats.maxHp, s.hp + boost.amount);
   }
-
-  return pool[pool.length - 1];
-
 }
-
-function pickRewardCardPool() {
-
-  const pairs = CARD_IDS.filter(id => countCards(id, 1) >= 2);
-
-  const chosen = [];
-
-  if (state.stageIndex <= 1 && pairs.length > 0) chosen.push(pairs[Math.floor(Math.random() * pairs.length)]);
-
-  while (chosen.length < 4 && chosen.length < CARD_IDS.length) chosen.push(pickWeightedCardId(chosen));
-
-  return chosen.map(id => makeCard(id, 1));
-
-}
-
-function rollShopCards() {
-
-  const picked = [];
-
-  while (picked.length < 4 && picked.length < CARD_IDS.length) picked.push(pickWeightedCardId(picked));
-
-  return picked.map((id, i) => {
-
-    const rKey = CARD_DEFS[id].rarity || 'common';
-
-    const tier = state.stageIndex >= 3 && i === 0 && Math.random() < 0.25 ? 2 : 1;
-
-    return { card: makeCard(id, tier), cost: RARITY_COST[rKey][tier - 1], bought: false };
-
-  });
-
-}
-
 
 function enterPrepPhase() {
 
@@ -2983,15 +2921,15 @@ function enterPrepPhase() {
 
   state.stageIndex++;
 
-  state.rewardCards = pickRewardCardPool(); state.rewardTaken = false;
+  state.rewardBoosts = rollRewardBoosts(); state.rewardTaken = false;
 
-  state.shopCards = rollShopCards(); state.shopHealed = false;
+  state.healUsed = false;
 
-  if (cleared.type === 'elite') { state.relicChoices = shuffle(RELIC_DEFS.filter(r => !hasRelic(r.id))).slice(0, 3); state.relicTaken = false; }
+  if (cleared.type === 'elite') { state.relicChoices = shuffle(RELIC_DEFS.filter(r => !hasRelic(r.id))).slice(0, 2); state.relicTaken = false; }
 
   else { state.relicChoices = []; state.relicTaken = true; }
 
-  state.purgedThisPrep = false; state.routeChoice = 'std';
+  state.routeChoice = 'std'; undoStack = [];
 
   state.storyStageKey = T().story[state.stageIndex] ? state.stageIndex : null;
 
@@ -3068,7 +3006,7 @@ function renderPrep() {
 
       routeBar.style.display = 'grid';
 
-      routeBar.innerHTML = ['std', 'elite', 'shrine'].map(rk =>
+      routeBar.innerHTML = ['std', 'elite'].map(rk =>
 
         `<button class="route-btn ${state.routeChoice === rk ? 'active' : ''}" data-route="${rk}">
 
@@ -3125,7 +3063,7 @@ function renderPrep() {
 
     } else {
 
-      bodyEl.innerHTML = `<div class="story-choices">` + ev.choices.map((ch, i) => {
+      bodyEl.innerHTML = `<div class="story-choices">` + ev.choices.slice(0, 2).map((ch, i) => {
 
         const ok = !(state.storyStageKey === 5 && i === 2) || (state.stones >= 20 && RELIC_DEFS.some(r => !hasRelic(r.id)));
 
@@ -3149,6 +3087,7 @@ function renderPrep() {
 
           if (state.storyResolvedText) return;
 
+          pushUndo();
           state.storyResolvedText = applyStoryChoice(state.storyStageKey, i);
 
           AudioEngine.playMerge(); renderPrep();
@@ -3190,6 +3129,7 @@ function renderPrep() {
 
         if (!r) return;
 
+        pushUndo();
         state.relics.push(r); if (r.onAcquire) r.onAcquire(state);
 
         state.relicTaken = true; AudioEngine.playMerge(); renderPrep();
@@ -3201,8 +3141,7 @@ function renderPrep() {
   } else relicSec.style.display = 'none';
 
 
-  // Rewards
-
+  // Reward: 1 of 2 permanent stat boosts. No cards are ever added.
   const rwGrid = document.getElementById('reward-grid');
 
   if (state.rewardTaken) {
@@ -3213,42 +3152,36 @@ function renderPrep() {
 
   } else {
 
-    document.getElementById('reward-status').textContent =
-      `${t.rewardPickPrompt} · ${state.stageIndex <= 1 ? t.rewardBasisEarly : t.rewardBasis}`;
+    document.getElementById('reward-status').textContent = t.rewardPickPrompt;
 
-    rwGrid.innerHTML = state.rewardCards.map((c, i) => {
+    const boostText = b => b.stat === 'aspd'
+      ? `${t.stats.aspd} +${Math.round(b.amount / 0.72 * 100)}%`
+      : `${t.stats[b.stat === 'maxHp' ? 'hp' : b.stat]} +${b.amount}`;
+    const boostNow = b => b.stat === 'aspd'
+      ? `+${Math.round((state.stats.aspd / 0.72 - 1) * 100)}%`
+      : `${state.stats[b.stat]}`;
 
-      const isReady = c.tier < 3 && countCards(c.defId, c.tier) >= 2;
+    rwGrid.innerHTML = state.rewardBoosts.map((b, i) =>
+      `<button class="boost-btn" data-boost-idx="${i}">
+        <span class="boost-main">${boostText(b)}</span>
+        <span class="boost-now">${t.boostNow} ${boostNow(b)}</span>
+      </button>`
+    ).join('');
 
-      return `<div class="reward-slot">
-
-        ${ownershipBadgeHTML(c)}
-
-        ${buildCardHTML(c, { playable: true, mergeReady: isReady, showLadder: true, attr: `data-reward-idx="${i}"` })}
-
-        <button class="${isReady ? 'btn-gold' : 'btn-mint'}" style="width:100%;padding:7px 10px;font-size:12px;" data-reward-idx="${i}">${isReady ? t.pickMergeReady : t.pickFree}</button>
-
-      </div>`;
-
-    }).join('');
-
-    rwGrid.querySelectorAll('[data-reward-idx]').forEach(el => {
+    rwGrid.querySelectorAll('[data-boost-idx]').forEach(el => {
 
       el.addEventListener('click', () => {
 
         AudioEngine.init();
 
-        const p = state.rewardCards[parseInt(el.getAttribute('data-reward-idx'), 10)];
+        const b = state.rewardBoosts[parseInt(el.getAttribute('data-boost-idx'), 10)];
 
-        if (state.rewardTaken || !p) return;
+        if (state.rewardTaken || !b) return;
 
-        state.deck.push(p); state.rewardTaken = true;
+        pushUndo();
+        applyRewardBoost(b); state.rewardTaken = true;
 
-        const cnt = countCards(p.defId, p.tier);
-
-        AudioEngine.playCard(CARD_DEFS[p.defId].cost);
-
-        showToast(t.toastPick(t.cards[p.defId].name, starsText(p.tier), cnt >= 3 && p.tier < 3));
+        AudioEngine.playStatUp();
 
         renderPrep();
 
@@ -3258,63 +3191,11 @@ function renderPrep() {
 
   }
 
-
-  // Shop
-
-  const shopGrid = document.getElementById('shop-grid');
-
-  shopGrid.innerHTML = state.shopCards.map((item, i) => {
-
-    const canBuy = !item.bought && state.stones >= item.cost;
-
-    const isReady = !item.bought && item.card.tier < 3 && countCards(item.card.defId, item.card.tier) >= 2;
-
-    return `<div class="reward-slot" style="${item.bought ? 'opacity:0.35;' : ''}">
-
-      ${item.bought ? `<div class="own-badge none">${t.bought}</div>` : ownershipBadgeHTML(item.card)}
-
-      ${buildCardHTML(item.card, { playable: canBuy, unplayable: !canBuy && !item.bought, mergeReady: canBuy && isReady, showLadder: true, attr: `data-shop-idx="${i}"` })}
-
-      <button class="btn" data-shop-idx="${i}" ${canBuy ? '' : 'disabled'} style="width:100%;padding:7px 10px;font-size:12px;border-color:${canBuy ? 'rgba(245,200,91,0.7)' : 'rgba(255,255,255,0.12)'};color:${canBuy ? 'var(--gold-bright)' : 'var(--subtext)'};">${item.bought ? t.bought : t.buyBtn(item.cost)}</button>
-
-    </div>`;
-
-  }).join('');
-
-  shopGrid.querySelectorAll('[data-shop-idx]').forEach(el => {
-
-    el.addEventListener('click', () => {
-
-      AudioEngine.init();
-
-      const item = state.shopCards[parseInt(el.getAttribute('data-shop-idx'), 10)];
-
-      if (!item || item.bought || state.stones < item.cost) return;
-
-      state.stones -= item.cost; item.bought = true; state.deck.push(item.card);
-
-      const cnt = countCards(item.card.defId, item.card.tier);
-
-      AudioEngine.playCard(CARD_DEFS[item.card.defId].cost);
-
-      showToast(t.toastBuy(t.cards[item.card.defId].name, starsText(item.card.tier), cnt >= 3 && item.card.tier < 3));
-
-      renderPrep();
-
-    });
-
-  });
-
-
   const healBtn = document.getElementById('btn-shop-heal');
 
-  healBtn.disabled = state.shopHealed || state.stones < 20 || state.hp >= state.stats.maxHp;
+  healBtn.disabled = state.healUsed || state.stones < 20 || state.hp >= state.stats.maxHp;
 
-  healBtn.textContent = state.shopHealed ? t.healedBtn : t.healBtn;
-
-  const rerollBtn = document.getElementById('btn-shop-reroll');
-
-  rerollBtn.disabled = state.stones < 15; rerollBtn.textContent = t.rerollBtn;
+  healBtn.textContent = state.healUsed ? t.healedBtn : t.healBtn;
 
 
   // Deck Status Panel
@@ -3325,48 +3206,8 @@ function renderPrep() {
 
   state.deck.forEach(c => { const k = `${c.defId}_${c.tier}`; if (!grouped[k]) grouped[k] = []; grouped[k].push(c); });
 
-  const keys = Object.keys(grouped).sort((a, b) => {
-
-    const [idA, tA] = a.split('_'), [idB, tB] = b.split('_');
-
-    const mA = Number(tA) < 3 && grouped[a].length >= 3 ? 1 : 0;
-
-    const mB = Number(tB) < 3 && grouped[b].length >= 3 ? 1 : 0;
-
-    if (deckSortMode === 'merge' && mA !== mB) return mB - mA;
-
-    if (deckSortMode === 'tier' && Number(tA) !== Number(tB)) return Number(tB) - Number(tA);
-
-    const cmp = t.cards[idA].name.localeCompare(t.cards[idB].name);
-
-    return cmp !== 0 ? cmp : Number(tB) - Number(tA);
-
-  });
-
-
-  const mergeables = getMergeableGroups();
-
-  const autoBtn = document.getElementById('btn-auto-merge');
-
-  const alertBar = document.getElementById('merge-alert-bar');
-
-  if (mergeables.length > 0) {
-
-    alertBar.style.display = 'flex';
-
-    document.getElementById('merge-alert-txt').textContent = t.mergeReadyCount(mergeables.length);
-
-    autoBtn.style.display = 'inline-block';
-
-    autoBtn.textContent = t.autoMerge(mergeables.length);
-
-  } else {
-
-    alertBar.style.display = 'none';
-
-    autoBtn.style.display = 'none';
-
-  }
+  const keys = Object.keys(grouped).sort((a, b) =>
+    t.cards[a.split('_')[0]].name.localeCompare(t.cards[b.split('_')[0]].name));
 
 
   // Toggle calm Step A (Reward Focus) vs Step B (3-Tab Hub)
@@ -3408,7 +3249,7 @@ function renderPrep() {
 
     });
 
-    ['deck', 'shop', 'route'].forEach(tk => {
+    ['deck', 'route'].forEach(tk => {
 
       document.getElementById('tab-panel-' + tk).classList.toggle('active', tk === prepTab);
 
@@ -3430,15 +3271,7 @@ function renderPrep() {
 
     const list = grouped[k], rep = list[0], def = CARD_DEFS[rep.defId], ct = t.cards[rep.defId];
 
-    const canMerge = rep.tier < 3 && list.length >= 3;
-
-    const subText = canMerge
-
-      ? `<span style="color:var(--gold-bright);font-weight:700;">${t.mergeWhen(starsText(rep.tier + 1), ct.sh[rep.tier])}</span>`
-
-      : (rep.tier === 3 ? `${ct.sh[2]} · ${t.maxLabel}` : `${ct.sh[rep.tier - 1]} · ${t.nextLabel(ct.sh[rep.tier])}`);
-
-    return `<div class="deck-row ${canMerge ? 'can-merge' : ''}">
+    return `<div class="deck-row">
 
       <div class="deck-row-left">
 
@@ -3446,9 +3279,9 @@ function renderPrep() {
 
         <div class="deck-row-info">
 
-          <div class="deck-row-name">${ct.name} <span style="color:${rep.tier === 3 ? '#ffd966' : rep.tier === 2 ? '#79f2be' : '#d8c2a0'};font-size:11px;">${starsText(rep.tier)}</span> <span class="rarity-pill r-badge-${def.rarity || 'common'}">${t.rarity[def.rarity || 'common']}</span></div>
+          <div class="deck-row-name">${ct.name}</div>
 
-          <div class="deck-row-sub">${subText}</div>
+          <div class="deck-row-sub">${ct.d[rep.tier - 1]} · ${ct.s[rep.tier - 1]}</div>
 
         </div>
 
@@ -3458,141 +3291,13 @@ function renderPrep() {
 
         <span class="count-pill">×${list.length}</span>
 
-        ${canMerge ? `<button class="btn-gold" style="padding:4px 8px;font-size:10.5px;" data-merge-key="${k}">${t.mergeBtn}</button>` : ''}
-
-        ${rep.tier === 1 && !canMerge && state.deck.length > 5 && !state.purgedThisPrep
-
-          ? `<button class="btn-purge" data-purge-id="${rep.defId}" ${state.stones >= (15 + state.purgedCount * 5) ? '' : 'disabled'}>${t.purgeBtn(15 + state.purgedCount * 5)}</button>`
-
-          : ''}
-
       </div>
 
     </div>`;
 
   }).join('');
 
-  listEl.querySelectorAll('[data-merge-key]').forEach(btn => {
-
-    btn.addEventListener('click', () => {
-
-      AudioEngine.init();
-
-      const [defId, tierStr] = btn.getAttribute('data-merge-key').split('_');
-
-      performMerge(defId, Number(tierStr), true);
-
-    });
-
-  });
-
-  listEl.querySelectorAll('[data-purge-id]').forEach(btn => {
-
-    btn.addEventListener('click', () => {
-
-      AudioEngine.init();
-
-      const defId = btn.getAttribute('data-purge-id');
-
-      const cost = 15 + state.purgedCount * 5;
-
-      if (state.purgedThisPrep || state.stones < cost || state.deck.length <= 5) return;
-
-      const idx = state.deck.findIndex(c => c.defId === defId && c.tier === 1);
-
-      if (idx === -1) return;
-
-      state.deck.splice(idx, 1);
-
-      state.stones -= cost;
-
-      state.purgedCount++;
-
-      state.purgedThisPrep = true;
-
-      AudioEngine.playThud();
-
-      showToast(t.toastPurge(t.cards[defId].name));
-
-      renderPrep();
-
-    });
-
-  });
-
-}
-
-
-function performMerge(defId, tier, showModal = true) {
-
-  if (tier >= 3) return null;
-
-  const matches = state.deck.filter(c => c.defId === defId && c.tier === tier);
-
-  if (matches.length < 3) return null;
-
-  const rem = new Set(matches.slice(0, 3).map(c => c.uid));
-
-  state.deck = state.deck.filter(c => !rem.has(c.uid));
-
-  const up = makeCard(defId, tier + 1); state.deck.push(up); state.mergesCount++;
-
-  if (hasRelic('souljar')) { state.stats.atk += 3; state.stats.maxHp += 10; state.hp = Math.min(state.stats.maxHp, state.hp + 10); state.grown.atk += 3; state.grown.maxHp += 10; }
-
-  AudioEngine.playMerge();
-
-  if (showModal) {
-
-    const ct = T().cards[defId];
-
-    document.getElementById('merge-modal-title').textContent = T().mergeTitle(ct.name, starsText(tier + 1));
-
-    document.getElementById('merge-card-holder').innerHTML = buildCardHTML(up, { mergeReady: true, showLadder: true });
-
-    document.getElementById('merge-modal-jump').innerHTML =
-
-      `${starsText(tier)} ${ct.s[tier - 1]} → <strong style="color:var(--gold-bright);">${starsText(tier + 1)} ${ct.s[tier]}</strong><br>` +
-
-      `<span style="font-size:12px;color:#9eb8ad;">${T().effect}: ${ct.d[tier]}</span>`;
-
-    document.getElementById('merge-modal').classList.add('active');
-
-  }
-
-  renderPrep(); return up;
-
-}
-
-
-function autoMergeAll() {
-
-  let last = null, count = 0;
-
-  while (true) {
-
-    const g = getMergeableGroups(); if (!g.length) break;
-
-    last = performMerge(g[0].defId, g[0].tier, false); count++;
-
-  }
-
-  if (last && count > 0) {
-
-    const ct = T().cards[last.defId];
-
-    document.getElementById('merge-modal-title').textContent = T().mergeBatchTitle(count);
-
-    document.getElementById('merge-card-holder').innerHTML = buildCardHTML(last, { mergeReady: true, showLadder: true });
-
-    document.getElementById('merge-modal-jump').innerHTML =
-
-      `${T().finalEvo}: <strong style="color:var(--gold-bright);">${ct.name} ${starsText(last.tier)}</strong><br>` +
-
-      `<span style="font-size:12px;color:#9eb8ad;">${ct.s[last.tier - 1]} · ${ct.d[last.tier - 1]}</span>`;
-
-    document.getElementById('merge-modal').classList.add('active');
-
-  }
+  updateUndoButtons();
 
 }
 
@@ -3629,11 +3334,11 @@ function showEndScreen(won) {
 
 
 
-  const topCards = [...state.deck].sort((a, b) => b.tier - a.tier).slice(0, 4);
+  const topCards = [...state.deck];
 
   document.getElementById('end-cards').innerHTML = topCards.map(c => buildCardHTML(c)).join('');
 
-  document.getElementById('end-meta').textContent = t.endMeta(state.mergesCount, state.deck.length, state.relics.length);
+  document.getElementById('end-meta').textContent = t.endMeta(state.deck.length, state.relics.length);
 
   showScreen('end');
 
@@ -3736,15 +3441,10 @@ document.getElementById('btn-speed').addEventListener('click', () => {
 
 });
 
-document.getElementById('btn-auto-merge').addEventListener('click', () => { AudioEngine.init(); autoMergeAll(); });
+document.getElementById('btn-undo-battle').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
+document.getElementById('btn-undo-prep').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
 
-document.getElementById('btn-skip-reward').addEventListener('click', () => {
 
-  AudioEngine.init(); AudioEngine.playCard(1);
-
-  state.rewardTaken = true; prepStep = 'hub'; renderPrep();
-
-});
 
 document.querySelectorAll('[data-prep-tab]').forEach(btn => {
 
@@ -3760,7 +3460,6 @@ document.querySelectorAll('[data-prep-tab]').forEach(btn => {
 
 });
 
-document.getElementById('btn-merge-close').addEventListener('click', () => { document.getElementById('merge-modal').classList.remove('active'); });
 
 document.getElementById('btn-next-battle').addEventListener('click', () => {
 
@@ -3768,13 +3467,7 @@ document.getElementById('btn-next-battle').addEventListener('click', () => {
 
   if (state.stageIndex < ENCOUNTERS.length - 1) {
 
-    if (state.routeChoice === 'shrine') {
-
-      state.hp = Math.min(state.stats.maxHp, state.hp + Math.round(state.stats.maxHp * 0.3));
-
-      state.stones += 12;
-
-    } else if (state.routeChoice === 'elite') {
+    if (state.routeChoice === 'elite') {
 
       state.stones += 20;
 
@@ -3790,9 +3483,10 @@ document.getElementById('btn-shop-heal').addEventListener('click', () => {
 
   AudioEngine.init();
 
-  if (state.shopHealed || state.stones < 20 || state.hp >= state.stats.maxHp) return;
+  if (state.healUsed || state.stones < 20 || state.hp >= state.stats.maxHp) return;
 
-  state.stones -= 20; state.shopHealed = true;
+  pushUndo();
+  state.stones -= 20; state.healUsed = true;
 
   state.hp = Math.min(state.stats.maxHp, state.hp + Math.round(state.stats.maxHp * 0.35));
 
@@ -3800,17 +3494,7 @@ document.getElementById('btn-shop-heal').addEventListener('click', () => {
 
 });
 
-document.getElementById('btn-shop-reroll').addEventListener('click', () => {
 
-  AudioEngine.init();
-
-  if (state.stones < 15) return;
-
-  state.stones -= 15; state.shopCards = rollShopCards();
-
-  AudioEngine.playCard(2); showToast(T().toastReroll); renderPrep();
-
-});
 
 
 // YouTube Playables visibilitychange auto-pause/resume
@@ -3844,9 +3528,9 @@ window.addEventListener('keydown', e => {
 
   if (e.key === 'm' || e.key === 'M') { AudioEngine.init(); AudioEngine.toggleMute(); return; }
 
-  if (e.key === 'Escape') {
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undoLast(); return; }
 
-    document.getElementById('merge-modal').classList.remove('active');
+  if (e.key === 'Escape') {
 
     if (document.getElementById('prologue-modal').classList.contains('active')) closePrologueAndStart();
 
@@ -3856,7 +3540,7 @@ window.addEventListener('keydown', e => {
 
   if (!state) return;
 
-  if (state.phase === 'battle' && ['1', '2', '3', '4', '5'].includes(e.key)) {
+  if (state.phase === 'battle' && ['1', '2', '3'].includes(e.key)) {
 
     AudioEngine.init(); playHandCard(Number(e.key) - 1);
 

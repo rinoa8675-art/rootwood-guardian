@@ -1,7 +1,8 @@
 'use strict';
 // Headless auto-play balance simulation. Approximates game.js combat:
-// hero auto-attack, ki regen, greedy card play, enemy attacks, rewards,
-// auto-merge. Usage: node tools/balance-sim.js [runsPerDeck]
+// hero auto-attack, ki regen, greedy card play, enemy attacks, and the
+// 1-of-2 permanent stat boost after each battle. Cards are never added.
+// Usage: node tools/balance-sim.js [runsPerDeck]
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8');
 const ctx = { console, Math };
@@ -19,33 +20,19 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.f
 let uid = 1;
 const makeCard = (defId, tier = 1) => ({ uid: uid++, defId, tier });
 
-function autoMerge(deck) {
-  let merged = true;
-  while (merged) {
-    merged = false;
-    for (const id of CARD_IDS) for (let t = 1; t < 3; t++) {
-      const idx = deck.map((c, i) => c.defId === id && c.tier === t ? i : -1).filter(i => i >= 0);
-      if (idx.length >= 3) {
-        idx.slice(0, 3).sort((a, b) => b - a).forEach(i => deck.splice(i, 1));
-        deck.push(makeCard(id, t + 1)); merged = true;
-      }
-    }
-  }
-}
 
-function rewardCard(deck) {
-  // 4 distinct candidates by rarity weight; player picks merge fodder first,
-  // else the card matching their most-owned type, else first candidate.
-  const weights = { common: 50, rare: 30, epic: 15, legendary: 5 };
-  const pool = [...CARD_IDS], cand = [];
-  while (cand.length < 4 && pool.length) {
-    let total = pool.reduce((s, id) => s + weights[CARD_DEFS[id].rarity], 0), r = Math.random() * total, pick = pool[0];
-    for (const id of pool) { r -= weights[CARD_DEFS[id].rarity]; if (r <= 0) { pick = id; break; } }
-    cand.push(pick); pool.splice(pool.indexOf(pick), 1);
-  }
-  const owned = id => deck.filter(c => c.defId === id && c.tier === 1).length;
-  cand.sort((a, b) => owned(b) - owned(a));
-  return makeCard(cand[0], 1);
+function rewardBoost(st, stage) {
+  const pool = [
+    { stat: 'atk', amount: B.boostAtk + stage },
+    { stat: 'def', amount: B.boostDef + Math.floor(stage / 2) },
+    { stat: 'maxHp', amount: B.boostHp + stage * 3 },
+    { stat: 'aspd', amount: B.boostAspd }
+  ];
+  const picks = shuffle(pool).slice(0, 2);
+  const pref = st.hp < st.stats.maxHp * 0.55 ? ['maxHp', 'def', 'atk', 'aspd'] : ['atk', 'aspd', 'def', 'maxHp'];
+  const b = picks.sort((a, c) => pref.indexOf(a.stat) - pref.indexOf(c.stat))[0];
+  if (b.stat === 'aspd') { st.stats.aspd = +(st.stats.aspd + b.amount).toFixed(2); st.grown.aspd = +(st.grown.aspd + b.amount).toFixed(2); }
+  else { st.stats[b.stat] += b.amount; st.grown[b.stat] += b.amount; if (b.stat === 'maxHp') st.hp = Math.min(st.stats.maxHp, st.hp + b.amount); }
 }
 
 function battle(st, stage) {
@@ -154,15 +141,14 @@ function battle(st, stage) {
 function run(deckId) {
   const recipe = STARTER_DECKS.find(d => d.id === deckId).recipe;
   const st = { stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 110 }, hp: 110, ki: 4, shield: 0,
-    deck: recipe.flatMap(i => Array.from({ length: i.count }, () => makeCard(i.defId, i.tier))), heroAtkCount: 0 };
+    deck: recipe.flatMap(i => Array.from({ length: i.count }, () => makeCard(i.defId, i.tier))), heroAtkCount: 0, grown: { atk: 0, aspd: 0, def: 0, maxHp: 0 } };
   const stages = [];
   for (let stage = 0; stage < ENCOUNTERS.length; stage++) {
     const r = battle(st, stage);
     stages.push({ stage, ...r, hpLeft: Math.max(0, Math.round(st.hp)), deckSize: st.deck.length });
     if (!r.win) break;
     st.hp = Math.min(st.stats.maxHp, st.hp + Math.round(st.stats.maxHp * 0.12));
-    st.deck.push(rewardCard(st.deck));
-    autoMerge(st.deck);
+    rewardBoost(st, stage + 1);
   }
   return stages;
 }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>뿌리숲의 수호자 — Rootwood Guardian</title>
-  <link rel="stylesheet" href="./css/style.css?v=20261220-balance2">
+  <link rel="stylesheet" href="./css/style.css?v=20261220-simple">
 </head>
 <body>
 <div id="app">
@@ -98,6 +98,7 @@
         <span class="pile-chip" id="draw-count"></span>
         <span class="pile-chip" id="hand-count"></span>
         <span class="pile-chip" id="discard-count"></span>
+        <button id="btn-undo-battle" class="btn" style="padding:3px 10px;font-size:11.5px;"></button>
       </div>
       <div class="deck-flow" id="deck-flow"></div>
       <div class="hand-row" id="hand-row"></div>
@@ -114,6 +115,7 @@
           <button class="lang-btn" data-lang="en">EN</button>
           <button class="lang-btn" data-lang="zh">中文</button>
         </div>
+        <button id="btn-undo-prep" class="btn" style="padding:4px 10px;font-size:11.5px;"></button>
         <div class="stone-pill">💎 <span id="prep-stones">0</span></div>
         <button id="btn-prep-mute" class="icon-btn" title="Mute">🔊</button>
       </div>
@@ -136,53 +138,31 @@
         <div class="reward-stage-title" id="ui-reward-head"></div>
         <p class="reward-stage-sub" id="reward-status"></p>
         <div class="reward-grid" id="reward-grid"></div>
-        <div style="margin-top:12px;">
-          <button id="btn-skip-reward" class="btn" style="padding:6px 20px;"></button>
-        </div>
       </section>
     </div>
 
-    <!-- STEP B: CLEAN 3-TAB PREP HUB -->
+    <!-- STEP B: CLEAN 2-TAB PREP HUB -->
     <div id="prep-step-hub" style="display:none;flex:1;flex-direction:column;overflow:hidden;">
       <div class="prep-tabs">
         <button class="prep-tab-btn active" data-prep-tab="deck" id="tab-lbl-deck"></button>
-        <button class="prep-tab-btn" data-prep-tab="shop" id="tab-lbl-shop"></button>
         <button class="prep-tab-btn" data-prep-tab="route" id="tab-lbl-route"></button>
       </div>
 
       <div class="prep-scroll" style="padding-top:8px;">
-        <!-- TAB 1: MERGE & DECK -->
+        <!-- TAB 1: DECK (fixed, view only) -->
         <div class="prep-tab-panel active" id="tab-panel-deck">
-          <div class="merge-alert-bar" id="merge-alert-bar" style="display:none;">
-            <span class="ma-txt" id="merge-alert-txt"></span>
-            <button id="btn-auto-merge" class="btn-gold"></button>
-          </div>
           <div class="synergy-strip" id="prep-synergies"></div>
           <section class="prep-sec">
             <div class="prep-sec-head">
               <div class="prep-sec-title" id="ui-deck-head"></div>
-              <div class="sort-bar" id="deck-sort-bar"></div>
             </div>
             <div class="deck-rule-panel" id="deck-rule-panel"></div>
             <div class="deck-status-list" id="deck-status-list"></div>
+            <div style="margin-top:10px;"><button id="btn-shop-heal" class="btn" style="padding:6px 16px;font-size:12px;"></button></div>
           </section>
         </div>
 
-        <!-- TAB 2: SHOP -->
-        <div class="prep-tab-panel" id="tab-panel-shop">
-          <section class="prep-sec" id="sec-shop">
-            <div class="prep-sec-head">
-              <div class="prep-sec-title" id="ui-shop-head"></div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button id="btn-shop-reroll" class="btn" style="padding:5px 10px;font-size:11px;"></button>
-                <button id="btn-shop-heal" class="btn" style="padding:5px 10px;font-size:11px;"></button>
-              </div>
-            </div>
-            <div class="reward-grid" id="shop-grid"></div>
-          </section>
-        </div>
-
-        <!-- TAB 3: NEXT ROUTE -->
+        <!-- TAB 2: NEXT ROUTE -->
         <div class="prep-tab-panel" id="tab-panel-route">
           <section class="map-panel">
             <div class="map-stage-row">
@@ -212,17 +192,6 @@
     </div>
   </div>
 
-  <!-- MERGE CELEBRATION MODAL -->
-  <div id="merge-modal">
-    <div class="modal-box">
-      <div class="modal-label" id="ui-merge-lbl"></div>
-      <h3 id="merge-modal-title" style="margin:0 0 6px;font-size:22px;color:var(--gold-bright);"></h3>
-      <div class="merge-card-holder" id="merge-card-holder"></div>
-      <div class="merge-jump" id="merge-modal-jump"></div>
-      <button id="btn-merge-close" class="btn-gold"></button>
-    </div>
-  </div>
-
   <div id="ux-toast"></div>
 
   <!-- END SCREEN -->
@@ -248,9 +217,9 @@
 </div>
 
 
-  <script src="./js/i18n.js?v=20261220-balance2"></script>
-  <script src="./js/data.js?v=20261220-balance2"></script>
-  <script src="./js/audio.js?v=20261220-balance2"></script>
-  <script src="./js/game.js?v=20261220-balance2"></script>
+  <script src="./js/i18n.js?v=20261220-simple"></script>
+  <script src="./js/data.js?v=20261220-simple"></script>
+  <script src="./js/audio.js?v=20261220-simple"></script>
+  <script src="./js/game.js?v=20261220-simple"></script>
 </body>
 </html>

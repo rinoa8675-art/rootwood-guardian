@@ -446,7 +446,7 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .synergy-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .syn-badge { font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); color: #8c9eaa; }
 .syn-badge.on { background: linear-gradient(135deg, rgba(245,200,91,0.22), rgba(95,212,168,0.18)); border-color: var(--gold); color: var(--gold-bright); box-shadow: 0 0 10px rgba(245,200,91,0.2); }
-.route-choices-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.route-choices-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .route-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 9px; border-radius: 9px; background: #141c27; border: 1.5px solid rgba(255,255,255,0.13); text-align: left; }
 .route-btn:hover { border-color: var(--mint); background: #1b2735; }
 .route-btn.active { border-color: var(--gold); background: linear-gradient(145deg, rgba(245,200,91,0.16), #161f2b); box-shadow: 0 0 12px rgba(245,200,91,0.22); }
@@ -819,3 +819,10 @@ html.force-landscape .deck-type-pros, html.force-landscape .deck-type-cons { fon
 }
 html.force-landscape .deck-card-detail { padding: 6px 8px; gap: 3px; }
 html.force-landscape .deck-detail-row, html.force-landscape .deck-detail-empty { font-size: 10.5px; }
+
+/* Simple permanent-boost reward: exactly 2 big choices */
+.boost-btn { flex: 1 1 0; min-width: 0; max-width: 240px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 12px; border-radius: 12px; background: linear-gradient(145deg, rgba(245,200,91,0.16), #161f2b); border: 1.5px solid rgba(245,200,91,0.55); color: var(--gold-bright); cursor: pointer; }
+.boost-btn:hover { border-color: var(--gold); box-shadow: 0 0 14px rgba(245,200,91,0.25); }
+.boost-main { font-size: 17px; font-weight: 900; }
+.boost-now { font-size: 11.5px; color: var(--subtext); }
+#btn-undo-battle:disabled, #btn-undo-prep:disabled { opacity: 0.35; }

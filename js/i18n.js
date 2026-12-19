@@ -13,7 +13,7 @@ const I18N = {
 
     title: '뿌리숲의 수호자',
 
-    rules: '덱 1개 선택 · 6장 시작 · 손패 3장',
+    rules: '덱 2개 중 1개 선택 · 카드 사용 = 영구 상승 · 추가 없음',
 
     startBtn: '게임 시작',
 
@@ -44,9 +44,9 @@ const I18N = {
 
     deckSetupTitle: '덱 선택',
 
-    deckSetupSub: '6장 덱 3종 중 하나를 고르세요. 선택한 덱으로 첫 전투를 시작하고, 보상으로 1장씩 늘려 갑니다.',
+    deckSetupSub: '덱 2개 중 하나를 고르세요. 카드는 추가되지 않습니다.',
 
-    deckSetupTotal: () => '각 덱 6장 · 손패 3장 · 보상으로 1장씩 성장',
+    deckSetupTotal: () => '각 덱 6장 · 손패 3장 · 영구 상승만',
 
     deckSetupCount: n => `×${n}장`,
 
@@ -80,13 +80,13 @@ const I18N = {
 
     relicHead: '🏺 정예 승리 유물 선택 (1개)',
 
-    rewardHead: '🎁 전투 보상 카드 (무료 1장 선택)',
+    rewardHead: '🎁 영구 상승 (2개 중 1개)',
 
-    rewardPickPrompt: '보유 현황과 합성 상승폭을 비교해 무료 1장을 선택하세요',
+    rewardPickPrompt: '하나만 고르세요. 잘못 눌렀으면 되돌리기',
 
-    rewardTaken: '보상 수령 완료',
+    rewardTaken: '영구 상승 완료',
 
-    rewardDoneMsg: '보상 카드를 덱에 추가했습니다. 우측 내 덱 현황에서 3장 합성을 확인하세요.',
+    rewardDoneMsg: '능력치가 영구히 올랐습니다. 잘못 골랐으면 되돌리기를 누르세요.',
 
     shopHead: '🏮 숲의 신단 상점',
 
@@ -168,9 +168,9 @@ const I18N = {
 
     rarity: { common: '일반', rare: '희귀', epic: '영웅', legendary: '전설' },
 
-    tabDeck: '✦ 합성 · 덱', tabShop: '🏮 상점', tabRoute: '◈ 다음 경로',
+    tabDeck: '✦ 내 덱', tabShop: '🏮 상점', tabRoute: '◈ 다음 경로',
 
-    skipReward: '건너뛰기', mergeReadyCount: (n) => `합성 가능한 카드 ${n}종이 준비되었습니다!`, continueToHub: '정비소로 이동 →',
+    skipReward: '건너뛰기', undoBtn: '↩ 되돌리기', undoDone: '되돌렸습니다', boostNow: '현재', mergeReadyCount: (n) => `합성 가능한 카드 ${n}종이 준비되었습니다!`, continueToHub: '정비소로 이동 →',
 
     burnWord: '화상',
 
@@ -192,9 +192,9 @@ const I18N = {
 
     endLossEpilogue: '등불의 불빛은 깊은 안개 속에서 스러졌으나, 네가 남긴 작은 씨앗은 어둠 아래에서 다음 계절의 수호자를 기다린다.',
 
-    endTopCards: '최고 등급 완성 카드',
+    endTopCards: '내 덱 (6장 고정)',
 
-    endMeta: (m, d, r) => `총 3장 합성: ${m}회 · 최종 덱: ${d}장 · 보유 유물: ${r}개`,
+    endMeta: (d, r) => `최종 덱: ${d}장 · 보유 유물: ${r}개`,
 
     endGrown: { atk: '누적 공격력', aspd: '누적 속도', def: '누적 방어력', maxHp: '누적 최대체력', crit: '누적 치명타', ls: '누적 흡혈' },
 
@@ -227,13 +227,13 @@ const I18N = {
 
       blade: { name: '검기', d: ['피해 100%', '피해 170% (관통)', '2연타 150%+화상4'], s: ['영구 공격 +3', '영구 공격 +8', '영구 공격 +18'], sh: ['공격+3', '공격+8', '공격+18'], lad: '★+3 · ★★+8 · ★★★+18' },
 
-      gale: { name: '질풍', d: ['피해 80%', '피해 115% · 기+1', '2연타 110% · 기+2'], s: ['영구 속도 +28%', '영구 속도 +39%', '영구 속도 +76%'], sh: ['속도+28%', '속도+39%', '속도+76%'], lad: '★+28% · ★★+39% · ★★★+76%' },
+      gale: { name: '질풍', d: ['피해 80%', '피해 115% · 기+1', '2연타 110% · 기+2'], s: ['영구 속도 +36%', '영구 속도 +39%', '영구 속도 +76%'], sh: ['속도+36%', '속도+39%', '속도+76%'], lad: '★+36% · ★★+39% · ★★★+76%' },
 
       iron: { name: '철갑', d: ['보호막 +8', '보호막 +18', '보호막+40 · 반사12'], s: ['영구 방어 +2', '영구 방어 +5', '영구 방어 +12'], sh: ['방어+2', '방어+5', '방어+12'], lad: '★+2 · ★★+5 · ★★★+12' },
 
       vital: { name: '생명력', d: ['회복 +14', '회복 +32', '회복+65 · 보호막20'], s: ['영구 최대체력 +10', '영구 최대체력 +24', '영구 최대체력 +55'], sh: ['체력+10', '체력+24', '체력+55'], lad: '★+10 · ★★+24 · ★★★+55' },
 
-      keen: { name: '예리함', d: ['피해 85%', '확정 치명 140%', '확정 치명 210%'], s: ['영구 공격 +4', '영구 공격 +9', '영구 공격 +14'], sh: ['공격+4', '공격+9', '공격+14'], lad: '★+4 · ★★+9 · ★★★+14' },
+      keen: { name: '예리함', d: ['피해 85%', '확정 치명 140%', '확정 치명 210%'], s: ['영구 공격 +6', '영구 공격 +9', '영구 공격 +14'], sh: ['공격+6', '공격+9', '공격+14'], lad: '★+6 · ★★+9 · ★★★+14' },
 
       drain: { name: '흡혼', d: ['흡혈 타격 110%', '흡혈180% · 회복10', '강흡혈260% · 회복25'], s: ['영구 최대체력 +10', '영구 최대체력 +24', '영구 최대체력 +50'], sh: ['체력+10', '체력+24', '체력+50'], lad: '★+10 · ★★+24 · ★★★+50' },
 
@@ -251,7 +251,7 @@ const I18N = {
 
       feather:   { name: '붉은 깃털', desc: '즉시 공격 +6 영구 증가' },
 
-      souljar:   { name: '혼불 항아리', desc: '3장 합성 시 공격 +3, 체력 +10 추가 증가' },
+      souljar:   { name: '혼불 항아리', desc: '즉시 공격 +3, 최대체력 +10 영구 증가' },
 
       windbell:  { name: '바람의 방울', desc: '즉시 속도 +25% 영구 증가' },
 
@@ -275,7 +275,7 @@ const I18N = {
 
           { l: '불씨를 거둔다', e: '영혼석 +35 획득', r: () => '석등 속에서 맑은 영혼석 35개를 건져 올렸다.' },
 
-          { l: '등불에 손을 얹는다', e: '합성 짝이 맞는 1성 카드 1장 획득', r: n => `푸른 잔향이 「${n} ★」 카드로 응결되었다.` },
+          { l: '등불에 손을 얹는다', e: '영구 공격 +6', r: () => '푸른 잔향이 검끝에 스몄다. (공격 +6)' },
 
           { l: '조용히 기를 가다듬는다', e: '최대 체력 +12 · 체력 30% 회복', r: () => '숨결이 맑아지며 최대 체력이 +12 늘고 상처가 아물었다.' }
 
@@ -332,7 +332,7 @@ const I18N = {
 
     title: 'Rootwood Guardian',
 
-    rules: 'Pick 1 deck · 6 cards · hand of 3',
+    rules: 'Pick 1 of 2 decks · cards raise stats permanently · no additions',
 
     startBtn: 'Start Run',
 
@@ -399,13 +399,13 @@ const I18N = {
 
     relicHead: '🏺 Choose 1 Elite Relic',
 
-    rewardHead: '🎁 Battle Reward (Pick 1 Free)',
+    rewardHead: '🎁 Permanent Boost (pick 1 of 2)',
 
-    rewardPickPrompt: 'Compare ownership and merge growth before picking',
+    rewardPickPrompt: 'Pick one. Undo if you tapped wrong',
 
     rewardTaken: 'Reward Claimed',
 
-    rewardDoneMsg: 'Card added! Check your Deck Status panel to merge 3 matching copies.',
+    rewardDoneMsg: 'Stat raised permanently. Tap Undo if that was a mistake.',
 
     shopHead: '🏮 Forest Shrine Shop',
 
@@ -487,9 +487,9 @@ const I18N = {
 
     rarity: { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' },
 
-    tabDeck: '✦ Merge · Deck', tabShop: '🏮 Shop', tabRoute: '◈ Next Path',
+    tabDeck: '✦ My Deck', tabShop: '🏮 Shop', tabRoute: '◈ Next Path',
 
-    skipReward: 'Skip', mergeReadyCount: (n) => `${n} merge(s) ready!`, continueToHub: 'Open Camp →',
+    skipReward: 'Skip', undoBtn: '↩ Undo', undoDone: 'Undone', boostNow: 'Now', mergeReadyCount: (n) => `${n} merge(s) ready!`, continueToHub: 'Open Camp →',
 
     burnWord: 'Burn',
 
@@ -513,7 +513,7 @@ const I18N = {
 
     endTopCards: 'Highest-Tier Cards Forged',
 
-    endMeta: (m, d, r) => `Merges: ${m} · Deck: ${d} · Relics: ${r}`,
+    endMeta: (d, r) => `Deck: ${d} cards · Relics: ${r}`,
 
     endGrown: { atk: 'ATK Grown', aspd: 'Speed Grown', def: 'DEF Grown', maxHp: 'Max HP Grown', crit: 'CRIT Grown', ls: 'LS Grown' },
 
@@ -546,13 +546,13 @@ const I18N = {
 
       blade: { name: 'Blade Qi', d: ['DMG 100%', 'DMG 170% (Pierce)', '2x 150% + Burn 4'], s: ['Perm ATK +3', 'Perm ATK +8', 'Perm ATK +18'], sh: ['ATK+3', 'ATK+8', 'ATK+18'], lad: '★+3 · ★★+8 · ★★★+18' },
 
-      gale: { name: 'Gale Step', d: ['DMG 80%', 'DMG 115% · Ki +1', '2x 110% · Ki +2'], s: ['Perm Speed +28%', 'Perm Speed +39%', 'Perm Speed +76%'], sh: ['SPD+28%', 'SPD+39%', 'SPD+76%'], lad: '★+28% · ★★+39% · ★★★+76%' },
+      gale: { name: 'Gale Step', d: ['DMG 80%', 'DMG 115% · Ki +1', '2x 110% · Ki +2'], s: ['Perm Speed +36%', 'Perm Speed +39%', 'Perm Speed +76%'], sh: ['SPD+36%', 'SPD+39%', 'SPD+76%'], lad: '★+36% · ★★+39% · ★★★+76%' },
 
       iron: { name: 'Ironbark', d: ['Shield +8', 'Shield +18', 'Shield +40 · Thorn 12'], s: ['Perm DEF +2', 'Perm DEF +5', 'Perm DEF +12'], sh: ['DEF+2', 'DEF+5', 'DEF+12'], lad: '★+2 · ★★+5 · ★★★+12' },
 
       vital: { name: 'Vitality', d: ['Heal +14', 'Heal +32', 'Heal +65 · Shd 20'], s: ['Perm Max HP +10', 'Perm Max HP +24', 'Perm Max HP +55'], sh: ['HP+10', 'HP+24', 'HP+55'], lad: '★+10 · ★★+24 · ★★★+55' },
 
-      keen: { name: 'Keen Eye', d: ['DMG 85%', 'Guar. Crit 140%', 'Guar. Crit 210%'], s: ['Perm ATK +4', 'Perm ATK +9', 'Perm ATK +14'], sh: ['ATK+4', 'ATK+9', 'ATK+14'], lad: '★+4 · ★★+9 · ★★★+14' },
+      keen: { name: 'Keen Eye', d: ['DMG 85%', 'Guar. Crit 140%', 'Guar. Crit 210%'], s: ['Perm ATK +6', 'Perm ATK +9', 'Perm ATK +14'], sh: ['ATK+6', 'ATK+9', 'ATK+14'], lad: '★+6 · ★★+9 · ★★★+14' },
 
       drain: { name: 'Soul Sip', d: ['Drain 110%', 'Drain 180% · +10HP', 'Drain 260% · +25HP'], s: ['Perm Max HP +10', 'Perm Max HP +24', 'Perm Max HP +50'], sh: ['HP+10', 'HP+24', 'HP+50'], lad: '★+10 · ★★+24 · ★★★+50' },
 
@@ -570,7 +570,7 @@ const I18N = {
 
       feather:   { name: 'Crimson Plume', desc: 'Instant ATK +6' },
 
-      souljar:   { name: 'Spirit Jar', desc: 'Each merge grants ATK +3 & Max HP +10' },
+      souljar:   { name: 'Spirit Jar', desc: 'Immediately ATK +3 & Max HP +10 permanently' },
 
       windbell:  { name: 'Wind Chime', desc: 'Instant Speed +25%' },
 
@@ -594,7 +594,7 @@ const I18N = {
 
           { l: 'Gather the embers', e: 'Gain 35 Soul Stones', r: () => 'You gathered 35 luminous Soul Stones.' },
 
-          { l: 'Touch the lantern', e: 'Gain 1 merge-helper ★ card', r: n => `The blue echo formed into ${n} ★.` },
+          { l: 'Touch the lantern', e: 'Permanent ATK +6', r: () => 'The blue echo settled on your blade. (ATK +6)' },
 
           { l: 'Calm your breath', e: 'Max HP +12 · Heal 30%', r: () => 'Your spirit steadied: Max HP +12 and wounds mended.' }
 
@@ -651,7 +651,7 @@ const I18N = {
 
     title: '根林守护者',
 
-    rules: '选择1组 · 6张开始 · 手牌3张',
+    rules: '2组选1 · 用卡永久提升 · 不加卡',
 
     startBtn: '开始游戏',
 
@@ -718,13 +718,13 @@ const I18N = {
 
     relicHead: '🏺 精英胜利遗物选择 (1个)',
 
-    rewardHead: '🎁 战斗奖励卡牌 (免费选1张)',
+    rewardHead: '🎁 永久提升 (2选1)',
 
-    rewardPickPrompt: '对比持有情况与合成提升后选择',
+    rewardPickPrompt: '选一个。点错可撤销',
 
-    rewardTaken: '奖励已领取',
+    rewardTaken: '永久提升完成',
 
-    rewardDoneMsg: '卡牌已加入卡组！可在右侧查看3张合成。',
+    rewardDoneMsg: '能力已永久提升。选错可点撤销。',
 
     shopHead: '🏮 林间神龛商店',
 
@@ -806,9 +806,9 @@ const I18N = {
 
     rarity: { common: '普通', rare: '稀有', epic: '史诗', legendary: '传说' },
 
-    tabDeck: '✦ 合成 · 卡组', tabShop: '🏮 商店', tabRoute: '◈ 下一路线',
+    tabDeck: '✦ 我的卡组', tabShop: '🏮 商店', tabRoute: '◈ 下一路线',
 
-    skipReward: '跳过', mergeReadyCount: (n) => `有 ${n} 组卡牌可合成！`, continueToHub: '进入整备 →',
+    skipReward: '跳过', undoBtn: '↩ 撤销', undoDone: '已撤销', boostNow: '当前', mergeReadyCount: (n) => `有 ${n} 组卡牌可合成！`, continueToHub: '进入整备 →',
 
     burnWord: '灼烧',
 
@@ -832,7 +832,7 @@ const I18N = {
 
     endTopCards: '最高星级卡牌',
 
-    endMeta: (m, d, r) => `合成次数：${m} · 最终卡组：${d}张 · 遗物：${r}个`,
+    endMeta: (d, r) => `最终卡组：${d}张 · 遗物：${r}个`,
 
     endGrown: { atk: '累计攻击', aspd: '累计速度', def: '累计防御', maxHp: '累计生命', crit: '累计暴击', ls: '累计吸血' },
 
@@ -865,13 +865,13 @@ const I18N = {
 
       blade: { name: '剑气', d: ['伤害 100%', '伤害 170%(穿透)', '2连击150%+灼烧4'], s: ['永久攻击 +3', '永久攻击 +8', '永久攻击 +18'], sh: ['攻击+3', '攻击+8', '攻击+18'], lad: '★+3 · ★★+8 · ★★★+18' },
 
-      gale: { name: '疾风', d: ['伤害 80%', '伤害115% · 气+1', '2连击110% · 气+2'], s: ['永久速度 +28%', '永久速度 +39%', '永久速度 +76%'], sh: ['速度+28%', '速度+39%', '速度+76%'], lad: '★+28% · ★★+39% · ★★★+76%' },
+      gale: { name: '疾风', d: ['伤害 80%', '伤害115% · 气+1', '2连击110% · 气+2'], s: ['永久速度 +36%', '永久速度 +39%', '永久速度 +76%'], sh: ['速度+36%', '速度+39%', '速度+76%'], lad: '★+36% · ★★+39% · ★★★+76%' },
 
       iron: { name: '铁甲', d: ['护盾 +8', '护盾 +18', '护盾+40 · 反伤12'], s: ['永久防御 +2', '永久防御 +5', '永久防御 +12'], sh: ['防御+2', '防御+5', '防御+12'], lad: '★+2 · ★★+5 · ★★★+12' },
 
       vital: { name: '生机', d: ['回复 +14', '回复 +32', '回复+65 · 护盾20'], s: ['永久生命 +10', '永久生命 +24', '永久生命 +55'], sh: ['生命+10', '生命+24', '生命+55'], lad: '★+10 · ★★+24 · ★★★+55' },
 
-      keen: { name: '锐意', d: ['伤害 85%', '必暴 140%', '必暴 210%'], s: ['永久攻击 +4', '永久攻击 +9', '永久攻击 +14'], sh: ['攻击+4', '攻击+9', '攻击+14'], lad: '★+4 · ★★+9 · ★★★+14' },
+      keen: { name: '锐意', d: ['伤害 85%', '必暴 140%', '必暴 210%'], s: ['永久攻击 +6', '永久攻击 +9', '永久攻击 +14'], sh: ['攻击+6', '攻击+9', '攻击+14'], lad: '★+6 · ★★+9 · ★★★+14' },
 
       drain: { name: '噬魂', d: ['吸血击 110%', '吸血180%·回10', '强吸血260%·回25'], s: ['永久生命 +10', '永久生命 +24', '永久生命 +50'], sh: ['生命+10', '生命+24', '生命+50'], lad: '★+10 · ★★+24 · ★★★+50' },
 
@@ -889,7 +889,7 @@ const I18N = {
 
       feather:   { name: '赤羽', desc: '立即攻击+6' },
 
-      souljar:   { name: '魂火瓮', desc: '每次3卡合成额外攻击+3、生命+10' },
+      souljar:   { name: '魂火瓮', desc: '立即攻击+3、生命上限+10永久提升' },
 
       windbell:  { name: '风铃', desc: '立即速度+25%' },
 
@@ -913,7 +913,7 @@ const I18N = {
 
           { l: '收集余烬', e: '获得 35 魂石', r: () => '从石灯中拾获了35枚清澈魂石。' },
 
-          { l: '轻触灯笼', e: '获得1张可凑对的1星卡', r: n => `蓝色余响凝结为「${n} ★」。` },
+          { l: '轻触灯笼', e: '永久攻击+6', r: () => '蓝色余响凝于剑尖。（攻击+6）' },
 
           { l: '静心调息', e: '最大生命+12 · 回复30%', r: () => '气息清朗，最大生命+12并回复了伤势。' }
 

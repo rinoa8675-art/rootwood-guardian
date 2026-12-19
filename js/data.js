@@ -93,10 +93,10 @@ const CARD_DEFS = {
   // Four core stats only: atk / def / maxHp / aspd. Crit and lifesteal are
   // card effects (forceCrit, drainRatio), not growing stats.
   blade: { id: 'blade', rarity: 'common', cost: 2, color: '#dc4c59', tiers: { 1: { stat: { atk: 3 }, dmgMult: 1.0, hits: 1 }, 2: { stat: { atk: 8 }, dmgMult: 1.7, hits: 1, pierce: true }, 3: { stat: { atk: 18 }, dmgMult: 1.5, hits: 2, burn: 4, pierce: true } } },
-  gale:  { id: 'gale',  rarity: 'rare', cost: 2, color: '#57c268', tiers: { 1: { stat: { aspd: 0.20 }, dmgMult: 0.8, hits: 1 }, 2: { stat: { aspd: 0.28 }, dmgMult: 1.15, hits: 1, gainKi: 1 }, 3: { stat: { aspd: 0.55 }, dmgMult: 1.1, hits: 2, gainKi: 2 } } },
+  gale:  { id: 'gale',  rarity: 'rare', cost: 2, color: '#57c268', tiers: { 1: { stat: { aspd: 0.26 }, dmgMult: 0.8, hits: 1 }, 2: { stat: { aspd: 0.28 }, dmgMult: 1.15, hits: 1, gainKi: 1 }, 3: { stat: { aspd: 0.55 }, dmgMult: 1.1, hits: 2, gainKi: 2 } } },
   iron:  { id: 'iron',  rarity: 'common', cost: 2, color: '#708ca8', tiers: { 1: { stat: { def: 2 }, shield: 8 }, 2: { stat: { def: 5 }, shield: 18 }, 3: { stat: { def: 12 }, shield: 40, thorns: 12 } } },
   vital: { id: 'vital', rarity: 'rare', cost: 2, color: '#eb637c', tiers: { 1: { stat: { maxHp: 10 }, heal: 14 }, 2: { stat: { maxHp: 24 }, heal: 32 }, 3: { stat: { maxHp: 55 }, heal: 65, shield: 20 } } },
-  keen:  { id: 'keen',  rarity: 'epic', cost: 2, color: '#f09b38', tiers: { 1: { stat: { atk: 4 }, dmgMult: 0.85, hits: 1 }, 2: { stat: { atk: 9 }, dmgMult: 1.4, hits: 1, forceCrit: true }, 3: { stat: { atk: 14 }, dmgMult: 2.1, hits: 1, forceCrit: true, critDmgBonus: 0.4 } } },
+  keen:  { id: 'keen',  rarity: 'epic', cost: 2, color: '#f09b38', tiers: { 1: { stat: { atk: 6 }, dmgMult: 0.85, hits: 1 }, 2: { stat: { atk: 9 }, dmgMult: 1.4, hits: 1, forceCrit: true }, 3: { stat: { atk: 14 }, dmgMult: 2.1, hits: 1, forceCrit: true, critDmgBonus: 0.4 } } },
   drain: { id: 'drain', rarity: 'legendary', cost: 3, color: '#a864bd', tiers: { 1: { stat: { maxHp: 10 }, dmgMult: 1.1, hits: 1, drainRatio: 0.35 }, 2: { stat: { maxHp: 24 }, dmgMult: 1.8, hits: 1, drainRatio: 0.5, heal: 10 }, 3: { stat: { maxHp: 50 }, dmgMult: 2.6, hits: 1, drainRatio: 0.65, heal: 25 } } },
   flame: { id: 'flame', rarity: 'legendary', cost: 3, color: '#e86b38', tiers: { 1: { stat: { atk: 2 }, dmgMult: 0.8, aoe: true, burn: 4 }, 2: { stat: { atk: 5 }, dmgMult: 1.45, aoe: true, burn: 10 }, 3: { stat: { atk: 12 }, dmgMult: 2.2, aoe: true, burn: 22, gainKi: 1 } } },
   aegis: { id: 'aegis', rarity: 'epic', cost: 3, color: '#ebd45c', tiers: { 1: { stat: { def: 2, maxHp: 6 }, shield: 16 }, 2: { stat: { def: 5, maxHp: 15 }, shield: 36 }, 3: { stat: { def: 12, maxHp: 40 }, shield: 75, shockwave: 30 } } }
@@ -104,8 +104,9 @@ const CARD_DEFS = {
 
 const CARD_IDS = Object.keys(CARD_DEFS);
 
-// Deckbuilding start: pick 1 of 3 lean 6-card starter decks, hand of 3.
-// The deck grows one card at a time through battle rewards and the shop.
+// Simple start: pick 1 of 2 fixed 6-card decks, hand of 3.
+// Cards are never added. Playing a card permanently raises a stat, and
+// after each battle the player picks 1 of 2 permanent stat boosts.
 const HAND_SIZE = 3;
 
 // Single source of truth for combat pacing. game.js and tools/balance-sim.js
@@ -122,15 +123,17 @@ const BALANCE = {
   kiRegen: 0.72,
   startKi: 2,
   maxKi: 10,
-  enemyHpScale: 0.27,
-  enemyAtkScale: 0.105,
+  enemyHpScale: 0.24,
+  enemyAtkScale: 0.085,
   bossAtkScale: 0.085,
   bossHpScale: 0.10,
   enrageStartSec: 9,
   enragePerSec: 0.04,
   enrageCap: 0.7,
   growthFullCards: 3,
-  growthLateMult: 0.35
+  growthLateMult: 0.35,
+  // Post-battle 1-of-2 permanent boost amounts (stage = cleared stage count).
+  boostAtk: 7, boostDef: 3, boostHp: 24, boostAspd: 0.14
 };
 const STARTER_DECKS = [
   { id: 'balanced', recipe: [
@@ -144,12 +147,6 @@ const STARTER_DECKS = [
     { defId: 'gale', tier: 1, count: 2 },
     { defId: 'keen', tier: 1, count: 1 },
     { defId: 'vital', tier: 1, count: 1 }
-  ] },
-  { id: 'guardian', recipe: [
-    { defId: 'blade', tier: 1, count: 2 },
-    { defId: 'iron', tier: 1, count: 2 },
-    { defId: 'vital', tier: 1, count: 1 },
-    { defId: 'aegis', tier: 1, count: 1 }
   ] }
 ];
 
@@ -162,7 +159,7 @@ const RELIC_DEFS = [
 
   { id: 'feather', icon: '🪶', onAcquire: s => { s.stats.atk += 6; s.grown.atk += 6; } },
 
-  { id: 'souljar', icon: '🫙' },
+  { id: 'souljar', icon: '🫙', onAcquire: s => { s.stats.atk += 3; s.grown.atk += 3; s.stats.maxHp += 10; s.grown.maxHp += 10; s.hp = Math.min(s.stats.maxHp, s.hp + 10); } },
 
   { id: 'windbell', icon: '🎐', onAcquire: s => { s.stats.aspd = +(s.stats.aspd + 0.18).toFixed(2); s.grown.aspd = +(s.grown.aspd + 0.18).toFixed(2); } },
 
@@ -280,21 +277,6 @@ function pickEncounterEnemies(enc, stageIndex) {
 }
 
 
-function pickMergeHelperCard(maxTier = 1) {
-
-  for (let t = maxTier; t >= 1; t--) {
-
-    const pairs = CARD_IDS.filter(id => countCards(id, t) >= 2).map(id => ({ defId: id, tier: t }));
-
-    if (pairs.length) return pairs[Math.floor(Math.random() * pairs.length)];
-
-  }
-
-  return { defId: CARD_IDS[Math.floor(Math.random() * CARD_IDS.length)], tier: 1 };
-
-}
-
-
 function applyStoryChoice(stageIdx, choiceIdx) {
 
   const s = state;
@@ -307,9 +289,7 @@ function applyStoryChoice(stageIdx, choiceIdx) {
 
     if (choiceIdx === 0) { s.stones += 35; return ch.r(); }
 
-    if (choiceIdx === 1) { const p = pickMergeHelperCard(1); s.deck.push(makeCard(p.defId, p.tier)); return ch.r(T().cards[p.defId].name); }
-
-    s.stats.maxHp += 12; s.grown.maxHp += 12; s.hp = Math.min(s.stats.maxHp, s.hp + Math.round(s.stats.maxHp * 0.3) + 12); return ch.r();
+    s.stats.atk += 6; s.grown.atk += 6; return ch.r();
 
   }
 
@@ -317,17 +297,7 @@ function applyStoryChoice(stageIdx, choiceIdx) {
 
     if (choiceIdx === 0) { s.hp = Math.max(1, s.hp - 18); s.stats.atk += 10; s.grown.atk += 10; return ch.r(); }
 
-    if (choiceIdx === 1) { s.stats.def += 3; s.grown.def += 3; s.stats.maxHp += 20; s.grown.maxHp += 20; s.hp = Math.min(s.stats.maxHp, s.hp + 20); return ch.r(); }
-
-    s.stones -= 20;
-
-    const avail = RELIC_DEFS.filter(r => !hasRelic(r.id));
-
-    const r = avail[Math.floor(Math.random() * avail.length)];
-
-    s.relics.push(r); if (r.onAcquire) r.onAcquire(s);
-
-    return ch.r(T().relics[r.id].name);
+    s.stats.def += 3; s.grown.def += 3; s.stats.maxHp += 20; s.grown.maxHp += 20; s.hp = Math.min(s.stats.maxHp, s.hp + 20); return ch.r();
 
   }
 
@@ -335,18 +305,10 @@ function applyStoryChoice(stageIdx, choiceIdx) {
 
     if (choiceIdx === 0) { s.stats.atk += 10; s.grown.atk += 10; s.stats.aspd = +(s.stats.aspd + 0.16).toFixed(2); s.grown.aspd = +(s.grown.aspd + 0.16).toFixed(2); return ch.r(); }
 
-    if (choiceIdx === 1) { s.hp = s.stats.maxHp; s.stats.def += 6; s.grown.def += 6; s.stats.maxHp += 30; s.grown.maxHp += 30; return ch.r(); }
-
-    s.stats.atk += 12; s.grown.atk += 12;
-
-    const p = pickMergeHelperCard(2); s.deck.push(makeCard(p.defId, p.tier));
-
-    return ch.r(T().cards[p.defId].name, starsText(p.tier));
+    s.hp = s.stats.maxHp; s.stats.def += 6; s.grown.def += 6; s.stats.maxHp += 30; s.grown.maxHp += 30; return ch.r();
 
   }
 
   return '';
 
 }
-
-
