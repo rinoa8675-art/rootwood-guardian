@@ -1,0 +1,35 @@
+name: Unpack deck setup fixed build
+on:
+  push:
+    paths:
+      - 'rootwood-guardian-deck-setup-fixed.zip'
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack build over repository root
+        run: |
+          set -euo pipefail
+          test -f rootwood-guardian-deck-setup-fixed.zip
+          rm -rf /tmp/unpacked
+          mkdir -p /tmp/unpacked
+          unzip -q rootwood-guardian-deck-setup-fixed.zip -d /tmp/unpacked
+          if [ -d /tmp/unpacked/rootwood-guardian ]; then
+            cp -a /tmp/unpacked/rootwood-guardian/. .
+          else
+            cp -a /tmp/unpacked/. .
+          fi
+          rm -f rootwood-guardian-deck-setup-fixed.zip
+          rm -f .github/workflows/unpack-deck-setup-fixed.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'No changes to commit'
+            exit 0
+          fi
+          git commit -m 'Update game files from deck setup fixed build'
+          git push
