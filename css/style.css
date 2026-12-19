@@ -770,3 +770,36 @@ html.force-landscape #btn-deck-setup-confirm { padding: 8px 24px; font-size: 13p
   .reward-grid { flex-wrap: wrap; }
   .reward-slot { flex: 1 1 42%; }
 }
+
+/* Deck type choice: 3 panels, no squeezed full cards, nothing overlaps. */
+.deck-setup-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+.deck-type-card { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 0; padding: 10px; text-align: left; color: #e8f2ec; background: rgba(18,30,34,.92); border: 2px solid rgba(142,242,203,.22); border-radius: 12px; cursor: pointer; }
+.deck-type-card.selected { border-color: #ffd966; background: rgba(46,38,18,.95); box-shadow: 0 0 0 2px rgba(255,217,102,.35), 0 8px 20px rgba(0,0,0,.4); }
+.deck-type-name { font-size: 15px; font-weight: 900; color: var(--gold-bright); }
+.deck-type-tag { font-size: 11px; font-weight: 700; color: var(--mint-bright); }
+.deck-chip-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.deck-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 800; padding: 3px 7px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); white-space: nowrap; }
+.deck-chip-icon svg { width: 13px; height: 13px; display: block; }
+.deck-chip-cost { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; background: #2b6cb0; color: #fff; font-size: 9px; }
+.deck-type-pros, .deck-type-cons { font-size: 10.5px; line-height: 1.45; }
+.deck-type-pros { color: #b9ecd2; }
+.deck-type-cons { color: #f0c9c9; }
+#btn-deck-setup-confirm:disabled { opacity: .45; cursor: not-allowed; }
+/* Hand is 3 cards now: roomy, separated, never overlapping. */
+.hand-row { gap: 12px; }
+.hand-row .game-card { flex: 0 1 150px; max-width: 150px; }
+@media (max-height: 460px) and (orientation: landscape), (max-width: 900px) and (orientation: portrait) {
+  .deck-setup-grid { gap: 6px; }
+  .deck-type-card { padding: 7px; gap: 3px; }
+  .deck-type-name { font-size: 13px; }
+  .deck-type-tag, .deck-chip { font-size: 9.5px; }
+  .deck-type-pros, .deck-type-cons { font-size: 9.5px; line-height: 1.35; }
+}
+html.force-landscape .deck-setup-grid { gap: 6px; }
+html.force-landscape .deck-type-card { padding: 7px; gap: 3px; }
+html.force-landscape .deck-type-name { font-size: 13px; }
+html.force-landscape .deck-type-tag, html.force-landscape .deck-chip { font-size: 9.5px; }
+html.force-landscape .deck-type-pros, html.force-landscape .deck-type-cons { font-size: 9.5px; line-height: 1.35; }
+@media (orientation: portrait) and (min-width: 901px) {
+  .deck-setup-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

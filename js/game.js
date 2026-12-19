@@ -212,20 +212,26 @@ let deckSortMode = 'merge';
 
 function makeCard(defId, tier = 1) { return { uid: 'c' + (uidCounter++), defId, tier }; }
 
-function buildStarterDeck() {
-  // Fixed recipe from data.js. Randomness starts only when this deck is shuffled.
-  return STARTER_DECK_RECIPE.flatMap(item =>
+function starterDeckById(id) {
+  return STARTER_DECKS.find(d => d.id === id) || null;
+}
+
+function buildStarterDeck(id) {
+  const deck = starterDeckById(id);
+  if (!deck) return [];
+  return deck.recipe.flatMap(item =>
     Array.from({ length: item.count }, () => makeCard(item.defId, item.tier))
   );
 }
 
 function starterDeckText() {
   const t = T();
-  const total = STARTER_DECK_RECIPE.reduce((sum, item) => sum + item.count, 0);
-  const list = STARTER_DECK_RECIPE
+  const deck = starterDeckById(state && state.starterDeckId) || STARTER_DECKS[0];
+  const total = deck.recipe.reduce((sum, item) => sum + item.count, 0);
+  const list = deck.recipe
     .map(item => `${t.cards[item.defId].name} ${starsText(item.tier)}×${item.count}`)
     .join(' · ');
-  return t.starterDeck(total, list);
+  return t.starterDeck(t.deckTypes[deck.id].name, total, list);
 }
 
 function starsText(tier) { return '★'.repeat(tier); }
@@ -334,19 +340,19 @@ function newRun() {
 
   state = {
 
-    phase: 'deck-setup', deckSetupConfirmed: false, stageIndex: 0, stones: 25, lastWon: false,
+    phase: 'deck-setup', deckSetupConfirmed: false, starterDeckId: null, stageIndex: 0, stones: 25, lastWon: false,
 
-    stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 110, crit: 10, ls: 3 },
+    stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 110, crit: 10, ls: 0 },
 
-    grown: { atk: 0, aspd: 0, def: 0, maxHp: 0, crit: 0, ls: 0 },
+    grown: { atk: 0, aspd: 0, def: 0, maxHp: 0 },
 
     hp: 110, shield: 0, thorns: 0, critDmgBonus: 0,
 
-    ki: 3.5, maxKi: 10, kiRegen: 1.25,
+    ki: 3, maxKi: 10, kiRegen: 0.9,
 
     heroAtkTimer: 0, heroAnim: 0,
 
-    deck: buildStarterDeck(),
+    deck: [],
 
     drawPile: [], hand: [], discardPile: [],
 
@@ -382,24 +388,41 @@ function renderDeckSetup() {
   if (!state) return;
 
   const t = T();
-  const total = STARTER_DECK_RECIPE.reduce((sum, item) => sum + item.count, 0);
+  const selected = starterDeckById(state.starterDeckId);
 
   document.getElementById('deck-setup-kicker').textContent = t.deckSetupKicker;
   document.getElementById('deck-setup-title').textContent = t.deckSetupTitle;
   document.getElementById('deck-setup-sub').textContent = t.deckSetupSub;
-  document.getElementById('deck-setup-total').textContent = t.deckSetupTotal(total);
-  document.getElementById('btn-deck-setup-confirm').textContent = t.deckSetupConfirm;
+  document.getElementById('deck-setup-total').textContent = t.deckSetupTotal();
+  const confirmBtn = document.getElementById('btn-deck-setup-confirm');
+  confirmBtn.textContent = selected ? t.deckSetupConfirm : t.deckSetupPickFirst;
+  confirmBtn.disabled = !selected;
 
-  document.getElementById('deck-setup-grid').innerHTML = STARTER_DECK_RECIPE.map(item => {
-    const card = { defId: item.defId, tier: item.tier };
-    return `<div class="deck-setup-slot">
-      <div class="deck-setup-count">${t.cards[item.defId].name} ${starsText(item.tier)} · ${t.deckSetupCount(item.count)}</div>
-      ${buildCardHTML(card, { showLadder: true })}
-    </div>`;
+  document.getElementById('deck-setup-grid').innerHTML = STARTER_DECKS.map(deck => {
+    const info = t.deckTypes[deck.id];
+    const chips = deck.recipe.map(item =>
+      `<span class="deck-chip"><span class="deck-chip-icon">${CARD_ICONS[item.defId]}</span>${t.cards[item.defId].name} ${starsText(item.tier)} ×${item.count}<span class="deck-chip-cost">${CARD_DEFS[item.defId].cost}</span></span>`
+    ).join('');
+    return `<button type="button" class="deck-type-card${state.starterDeckId === deck.id ? ' selected' : ''}" data-deck-id="${deck.id}" aria-pressed="${state.starterDeckId === deck.id}">
+      <span class="deck-type-name">${info.name}</span>
+      <span class="deck-type-tag">${info.tag}</span>
+      <span class="deck-chip-row">${chips}</span>
+      <span class="deck-type-pros">${info.pros}</span>
+      <span class="deck-type-cons">${info.cons}</span>
+    </button>`;
   }).join('');
 
+  document.querySelectorAll('.deck-type-card').forEach(el => {
+    el.addEventListener('click', () => {
+      state.starterDeckId = el.dataset.deckId;
+      state.deck = buildStarterDeck(state.starterDeckId);
+      AudioEngine.init(); AudioEngine.playCard(1);
+      renderDeckSetup();
+    });
+  });
+
   document.getElementById('deck-setup-rules').innerHTML =
-    `<strong>${starterDeckText()}</strong><br>${t.deckRule(total, HAND_SIZE)}`;
+    (selected ? `<strong>${starterDeckText()}</strong><br>` : '') + t.deckRule(6, HAND_SIZE);
 
 }
 
@@ -510,19 +533,13 @@ function renderBattleStats() {
 
   el.innerHTML =
 
-    row('hp', 'sbar-life', st.hp, `${Math.ceil(state.hp)}/${s.maxHp}`) +
+    row('hp', 'sbar-life', st.hp, `${Math.ceil(state.hp)}/${s.maxHp}${state.shield > 0 ? ` +🛡${Math.ceil(state.shield)}` : ''}`) +
 
     row('def', 'sbar-armor', st.def, `${s.def}`) +
 
     row('atk', 'sbar-atk', st.atk, `${s.atk}`) +
 
-    row('aspd', 'sbar-spd', st.aspd, `${s.aspd.toFixed(2)}`) +
-
-    row('crit', 'sbar-crit', st.crit, `${Math.min(100, s.crit)}%`) +
-
-    row('ls', 'sbar-ls', st.ls, `${s.ls}%`) +
-
-    row('shd', 'sbar-shd', st.shd, `${Math.ceil(state.shield)}`);
+    row('aspd', 'sbar-spd', st.aspd, `+${Math.round((s.aspd / 0.72 - 1) * 100)}%`);
 
 
   document.getElementById('battle-relics').innerHTML = state.relics.map(r => {
@@ -644,7 +661,7 @@ function startBattle() {
 
   state.thorns = 0; state.critDmgBonus = 0;
 
-  state.ki = Math.min(state.maxKi, 4.0);
+  state.ki = Math.min(state.maxKi, 3.0);
 
   showScreen('battle');
 
@@ -660,9 +677,9 @@ function startBattle() {
   heroAttack = { t: 999, dur: 0.58, hitAt: 0.30, crit: false }; pendingHits = [];
 
 
-  const hpScale = 1 + state.stageIndex * 0.08;
+  const hpScale = 1 + state.stageIndex * 0.38;
 
-  const atkScale = 1 + state.stageIndex * 0.06;
+  const atkScale = 1 + state.stageIndex * 0.15;
 
   const heroAnchorX = bW * 0.36;
 
@@ -689,7 +706,7 @@ function startBattle() {
 
       maxHp, hp: maxHp,
 
-      atk: Math.round(a.atk * (a.kind === 'boss' ? 1 : atkScale)),
+      atk: Math.round(a.atk * (a.kind === 'boss' ? 1 + state.stageIndex * 0.075 : atkScale)),
 
       aspd: a.aspd, def: a.def, size: a.size,
 
@@ -811,21 +828,19 @@ function applyStatBoost(statObj) {
 
   if (statObj.atk) { state.stats.atk += statObj.atk; state.grown.atk += statObj.atk; keys.push('atk'); spawnFloater(pos.x, pos.y - 54, `${st.atk} +${statObj.atk}`, '#ffe394', 11); }
 
-  if (statObj.aspd) { state.stats.aspd = +(state.stats.aspd + statObj.aspd).toFixed(2); state.grown.aspd = +(state.grown.aspd + statObj.aspd).toFixed(2); keys.push('aspd'); spawnFloater(pos.x + 10, pos.y - 68, `${st.aspd} +${statObj.aspd.toFixed(2)}`, '#8ef2cb', 10.5); }
+  if (statObj.aspd) { state.stats.aspd = +(state.stats.aspd + statObj.aspd).toFixed(2); state.grown.aspd = +(state.grown.aspd + statObj.aspd).toFixed(2); keys.push('aspd'); spawnFloater(pos.x + 10, pos.y - 68, `${st.aspd} +${Math.round(statObj.aspd / 0.72 * 100)}%`, '#8ef2cb', 10.5); }
 
   if (statObj.def) { state.stats.def += statObj.def; state.grown.def += statObj.def; keys.push('def'); spawnFloater(pos.x - 8, pos.y - 58, `${st.def} +${statObj.def}`, '#a8d1f5', 10.5); }
 
   if (statObj.maxHp) { state.stats.maxHp += statObj.maxHp; state.grown.maxHp += statObj.maxHp; state.hp = Math.min(state.stats.maxHp, state.hp + statObj.maxHp); keys.push('hp'); spawnFloater(pos.x + 12, pos.y - 48, `${st.hp} +${statObj.maxHp}`, '#8ef2cb', 10.5); }
 
-  if (statObj.crit) { state.stats.crit += statObj.crit; state.grown.crit += statObj.crit; keys.push('crit'); spawnFloater(pos.x - 12, pos.y - 64, `${st.crit} +${statObj.crit}%`, '#ffb85c', 10.5); }
 
-  if (statObj.ls) { state.stats.ls += statObj.ls; state.grown.ls += statObj.ls; keys.push('ls'); spawnFloater(pos.x + 5, pos.y - 58, `${st.ls} +${statObj.ls}%`, '#e69cf0', 10.5); }
 
   if (keys.length) {
 
     pulseStat(keys); AudioEngine.playStatUp(); spawnBurst(pos.x, pos.y - 22, '#ffe394', 10);
 
-    const ringCol = keys[0] === 'atk' ? '#ffe394' : keys[0] === 'aspd' ? '#6df0a8' : keys[0] === 'def' ? '#a8d1f5' : keys[0] === 'crit' ? '#ffb85c' : keys[0] === 'ls' ? '#e69cf0' : '#8ef2cb';
+    const ringCol = keys[0] === 'atk' ? '#ffe394' : keys[0] === 'aspd' ? '#6df0a8' : keys[0] === 'def' ? '#a8d1f5' : '#8ef2cb';
 
     auraRings.push({ x: pos.x, y: pos.y - 2, r: 10, maxR: 34, color: ringCol, life: 1.0 });
 
@@ -964,7 +979,7 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
 
     shakeDirX = 1; shakeDirY = -0.35;
 
-    if (state.stats.crit >= 25) {
+    if (state.stats.atk >= 30) {
 
       state.ki = Math.min(state.maxKi, state.ki + 0.7);
 
@@ -993,9 +1008,9 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
 
   if (addBurn > 0) { enemy.burn += addBurn; spawnFloater(ep.x + 18, ep.y - 34 * enemy.size, `${T().burnWord} +${addBurn}`, '#ff944d', 12); }
 
-  const lsRatio = (state.stats.ls / 100) + extraDrain;
+  const lsRatio = extraDrain;
 
-  if (lsRatio > 0 && amount > 0 && (state.hp < state.stats.maxHp || state.stats.ls >= 10)) {
+  if (lsRatio > 0 && amount > 0 && (state.hp < state.stats.maxHp)) {
 
     const healAmt = Math.max(1, Math.round(amount * lsRatio));
 
@@ -1114,7 +1129,7 @@ function resolveEnemyAttack(enemy) {
 
   const rawEnemyAtk = Math.max(1, Math.round(effectiveAtk));
 
-  let rem = Math.max(1, Math.round(effectiveAtk - state.stats.def));
+  let rem = Math.max(Math.ceil(effectiveAtk * 0.4), Math.round(effectiveAtk - state.stats.def));
 
   const mitigated = Math.max(0, rawEnemyAtk - rem);
 
@@ -1523,7 +1538,7 @@ function healHero(amt) {
 
   const over = amt - healed;
 
-  if (over > 0 && state.stats.ls >= 10) {
+  if (over > 0 && state.stats.maxHp >= 220) {
 
     state.shield += over;
 
@@ -2969,13 +2984,11 @@ function renderPrep() {
 
     `<span class="sum-chip">${st.atk} <strong>${s.atk}</strong></span>` +
 
-    `<span class="sum-chip">${st.aspd} <strong>${s.aspd.toFixed(2)}</strong></span>` +
+    `<span class="sum-chip">${st.aspd} <strong>+${Math.round((s.aspd / 0.72 - 1) * 100)}%</strong></span>` +
 
-    `<span class="sum-chip">${st.def} <strong>${s.def}</strong></span>` +
+    `<span class="sum-chip">${st.def} <strong>${s.def}</strong></span>` ;
 
-    `<span class="sum-chip">${st.crit} <strong>${Math.min(100, s.crit)}%</strong></span>` +
 
-    `<span class="sum-chip">${st.ls} <strong>${s.ls}%</strong></span>`;
 
 
   // Stat Build Synergies strip
@@ -2990,13 +3003,12 @@ function renderPrep() {
 
       `<span class="syn-badge ${s.atk >= 30 ? 'on' : ''}">${s.atk >= 30 ? '✦ ' : ''}${sy.atk}</span>` +
 
-      `<span class="syn-badge ${s.crit >= 25 ? 'on' : ''}">${s.crit >= 25 ? '✦ ' : ''}${sy.crit}</span>` +
+      `<span class="syn-badge ${s.maxHp >= 220 ? 'on' : ''}">${s.maxHp >= 220 ? '✦ ' : ''}${sy.maxHp}</span>` +
 
       `<span class="syn-badge ${s.def >= 10 ? 'on' : ''}">${s.def >= 10 ? '✦ ' : ''}${sy.def}</span>` +
 
-      `<span class="syn-badge ${s.aspd >= 1.45 ? 'on' : ''}">${s.aspd >= 1.45 ? '✦ ' : ''}${sy.aspd}</span>` +
+      `<span class="syn-badge ${s.aspd >= 1.45 ? 'on' : ''}">${s.aspd >= 1.45 ? '✦ ' : ''}${sy.aspd}</span>`;
 
-      `<span class="syn-badge ${s.ls >= 10 ? 'on' : ''}">${s.ls >= 10 ? '✦ ' : ''}${sy.ls}</span>`;
 
   }
 
@@ -3573,15 +3585,13 @@ function showEndScreen(won) {
 
     `<div class="end-stat"><div class="k">${eg.atk}</div><div class="v">+${g.atk}</div></div>` +
 
-    `<div class="end-stat"><div class="k">${eg.aspd}</div><div class="v">+${g.aspd.toFixed(2)}</div></div>` +
+    `<div class="end-stat"><div class="k">${eg.aspd}</div><div class="v">+${Math.round(g.aspd / 0.72 * 100)}%</div></div>` +
 
     `<div class="end-stat"><div class="k">${eg.def}</div><div class="v">+${g.def}</div></div>` +
 
-    `<div class="end-stat"><div class="k">${eg.maxHp}</div><div class="v">+${g.maxHp}</div></div>` +
+    `<div class="end-stat"><div class="k">${eg.maxHp}</div><div class="v">+${g.maxHp}</div></div>`;
 
-    `<div class="end-stat"><div class="k">${eg.crit}</div><div class="v">+${g.crit}%</div></div>` +
 
-    `<div class="end-stat"><div class="k">${eg.ls}</div><div class="v">+${g.ls}%</div></div>`;
 
   const topCards = [...state.deck].sort((a, b) => b.tier - a.tier).slice(0, 4);
 
@@ -3674,7 +3684,7 @@ document.getElementById('prologue-modal').addEventListener('click', e => { if (e
 
 document.getElementById('btn-restart').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playCard(2); newRun(); });
 
-document.getElementById('btn-deck-setup-confirm').addEventListener('click', () => { AudioEngine.init(); AudioEngine.playCard(2); tryLockLandscape(); state.deckSetupConfirmed = true; startBattle(); });
+document.getElementById('btn-deck-setup-confirm').addEventListener('click', () => { if (!state.starterDeckId || state.deck.length === 0) { renderDeckSetup(); return; } AudioEngine.init(); AudioEngine.playCard(2); tryLockLandscape(); state.deckSetupConfirmed = true; startBattle(); });
 
 ['btn-mute', 'btn-prep-mute', 'btn-title-mute'].forEach(id => {
 
