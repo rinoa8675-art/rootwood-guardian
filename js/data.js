@@ -107,6 +107,31 @@ const CARD_IDS = Object.keys(CARD_DEFS);
 // Deckbuilding start: pick 1 of 3 lean 6-card starter decks, hand of 3.
 // The deck grows one card at a time through battle rewards and the shop.
 const HAND_SIZE = 3;
+
+// Single source of truth for combat pacing. game.js and tools/balance-sim.js
+// both read these, so simulation numbers match the shipped game.
+// - kiRegen/startKi: how fast cards (and permanent stat growth) come online.
+// - enemyHp/AtkScale: per-stage enemy growth (stage index 0-based).
+// - enrage: after enrageStartSec, enemy attack grows enragePerSec each second
+//   (capped at enrageCap) so stalling a battle is punished, not rewarded.
+// - growthFullCards/growthLateMult: permanent stat gains from cards are full
+//   for the first growthFullCards plays of a battle, then scaled by
+//   growthLateMult. A slow defensive deck therefore cannot out-grow a fast
+//   deck just by dragging the same battle out longer.
+const BALANCE = {
+  kiRegen: 0.72,
+  startKi: 2,
+  maxKi: 10,
+  enemyHpScale: 0.27,
+  enemyAtkScale: 0.105,
+  bossAtkScale: 0.085,
+  bossHpScale: 0.10,
+  enrageStartSec: 9,
+  enragePerSec: 0.04,
+  enrageCap: 0.7,
+  growthFullCards: 3,
+  growthLateMult: 0.35
+};
 const STARTER_DECKS = [
   { id: 'balanced', recipe: [
     { defId: 'blade', tier: 1, count: 2 },

@@ -53,6 +53,9 @@ const I18N = {
     deckSetupConfirm: '전투 시작 →',
 
     deckSetupPickFirst: '덱 선택',
+    deckDetailPick: '덱을 고르면 아래에 카드 설명이 나옵니다.',
+    deckDetailCost: c => `기 ${c}`,
+    enrageWarn: '⚠ 적이 분노합니다! 전투가 길어질수록 적 공격력 상승',
 
     deckTypes: {
       balanced: { name: '균형 수호자', tag: '공격과 방어를 고르게', pros: '장점: 어떤 적에게도 무난하고 합성 재료가 고르게 모입니다.', cons: '단점: 폭발적인 한 방은 약합니다.' },
@@ -369,6 +372,9 @@ const I18N = {
     deckSetupConfirm: 'Start battle →',
 
     deckSetupPickFirst: 'Choose deck',
+    deckDetailPick: 'Pick a deck to see its card descriptions below.',
+    deckDetailCost: c => `Ki ${c}`,
+    enrageWarn: '⚠ Enemies enrage! Their attack rises the longer the battle lasts',
 
     deckTypes: {
       balanced: { name: 'Balanced Guardian', tag: 'Even attack and defense', pros: 'Pros: steady against anything; merge fodder comes evenly.', cons: 'Cons: no explosive burst.' },
@@ -685,6 +691,9 @@ const I18N = {
     deckSetupConfirm: '开始战斗 →',
 
     deckSetupPickFirst: '选择卡组',
+    deckDetailPick: '选择卡组后，下方会显示卡牌说明。',
+    deckDetailCost: c => `气 ${c}`,
+    enrageWarn: '⚠ 敌人狂怒！战斗越久，敌人攻击力越高',
 
     deckTypes: {
       balanced: { name: '均衡守护者', tag: '攻防均衡', pros: '优点：应对任何敌人都不差，合成材料均匀。', cons: '缺点：爆发不足。' },

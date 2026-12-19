@@ -803,3 +803,19 @@ html.force-landscape .deck-type-pros, html.force-landscape .deck-type-cons { fon
 @media (orientation: portrait) and (min-width: 901px) {
   .deck-setup-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Selected deck card descriptions: separate panel below the choices. */
+.deck-card-detail { flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid rgba(142,242,203,.24); border-radius: 10px; background: rgba(20,38,36,.72); }
+.deck-detail-row { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 11.5px; line-height: 1.35; color: #d9eee6; }
+.deck-detail-icon { flex: 0 0 auto; display: inline-flex; }
+.deck-detail-icon svg { width: 15px; height: 15px; display: block; }
+.deck-detail-name { flex: 0 0 auto; font-weight: 900; color: #fff7d6; white-space: nowrap; }
+.deck-detail-cost { flex: 0 0 auto; font-weight: 800; color: #8ef2cb; white-space: nowrap; }
+.deck-detail-desc { flex: 1 1 auto; min-width: 0; }
+.deck-detail-empty { font-size: 11.5px; color: var(--subtext); text-align: center; }
+@media (max-height: 460px) and (orientation: landscape), (max-width: 900px) and (orientation: portrait) {
+  .deck-card-detail { padding: 6px 8px; gap: 3px; }
+  .deck-detail-row, .deck-detail-empty { font-size: 10.5px; }
+}
+html.force-landscape .deck-card-detail { padding: 6px 8px; gap: 3px; }
+html.force-landscape .deck-detail-row, html.force-landscape .deck-detail-empty { font-size: 10.5px; }

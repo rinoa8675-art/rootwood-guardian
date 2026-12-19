@@ -348,7 +348,7 @@ function newRun() {
 
     hp: 110, shield: 0, thorns: 0, critDmgBonus: 0,
 
-    ki: 3, maxKi: 10, kiRegen: 0.9,
+    ki: BALANCE.startKi, maxKi: BALANCE.maxKi, kiRegen: BALANCE.kiRegen, battleTime: 0, cardsPlayedThisBattle: 0, enrageWarned: false,
 
     heroAtkTimer: 0, heroAnim: 0,
 
@@ -409,6 +409,22 @@ function renderDeckSetup() {
       <span class="deck-chip-row">${chips}</span>
     </button>`;
   }).join('');
+  // Card descriptions live in their own panel BELOW the deck choices,
+  // one row per card type, so nothing overlaps the deck panels.
+  const detail = document.getElementById('deck-card-detail');
+  if (detail) {
+    detail.innerHTML = selected
+      ? selected.recipe.map(item => {
+          const c = t.cards[item.defId];
+          return `<div class="deck-detail-row">
+            <span class="deck-detail-icon">${CARD_ICONS[item.defId]}</span>
+            <span class="deck-detail-name">${c.name} ×${item.count}</span>
+            <span class="deck-detail-cost">${t.deckDetailCost(CARD_DEFS[item.defId].cost)}</span>
+            <span class="deck-detail-desc">${c.d[item.tier - 1]} · ${c.s[item.tier - 1]}</span>
+          </div>`;
+        }).join('')
+      : `<div class="deck-detail-empty">${t.deckDetailPick}</div>`;
+  }
   document.querySelectorAll('.deck-type-card').forEach(el => {
     el.addEventListener('click', () => {
       state.starterDeckId = el.dataset.deckId;
@@ -655,7 +671,8 @@ function startBattle() {
 
   state.thorns = 0; state.critDmgBonus = 0;
 
-  state.ki = Math.min(state.maxKi, 3.0);
+  state.ki = Math.min(state.maxKi, BALANCE.startKi);
+  state.battleTime = 0; state.cardsPlayedThisBattle = 0; state.enrageWarned = false;
 
   showScreen('battle');
 
@@ -671,9 +688,9 @@ function startBattle() {
   heroAttack = { t: 999, dur: 0.58, hitAt: 0.30, crit: false }; pendingHits = [];
 
 
-  const hpScale = 1 + state.stageIndex * 0.38;
+  const hpScale = 1 + state.stageIndex * BALANCE.enemyHpScale;
 
-  const atkScale = 1 + state.stageIndex * 0.15;
+  const atkScale = 1 + state.stageIndex * BALANCE.enemyAtkScale;
 
   const heroAnchorX = bW * 0.36;
 
@@ -684,7 +701,7 @@ function startBattle() {
 
     const a = ENEMY_ARCHETYPES[ek];
 
-    const maxHp = Math.round(a.hp * (a.kind === 'boss' ? 1 : hpScale));
+    const maxHp = Math.round(a.hp * (a.kind === 'boss' ? 1 + state.stageIndex * BALANCE.bossHpScale : hpScale));
 
     // Tight, consistent melee distance relative to the hero across all screen widths
 
@@ -700,7 +717,7 @@ function startBattle() {
 
       maxHp, hp: maxHp,
 
-      atk: Math.round(a.atk * (a.kind === 'boss' ? 1 + state.stageIndex * 0.075 : atkScale)),
+      atk: Math.round(a.atk * (a.kind === 'boss' ? 1 + state.stageIndex * BALANCE.bossAtkScale : atkScale)),
 
       aspd: a.aspd, def: a.def, size: a.size,
 
@@ -814,9 +831,20 @@ function renderHand() {
 function getAliveEnemies() { return state.enemies.filter(e => !e.dead && e.hp > 0); }
 
 
-function applyStatBoost(statObj) {
+function applyStatBoost(rawStatObj) {
 
-  if (!statObj) return;
+  if (!rawStatObj) return;
+
+  // Anti-stall: after the first growthFullCards plays of a battle, permanent
+  // gains shrink, so dragging a fight out cannot out-grow a fast clear.
+  const late = (state.cardsPlayedThisBattle || 0) > BALANCE.growthFullCards;
+  const mult = late ? BALANCE.growthLateMult : 1;
+  const statObj = {};
+  for (const k of Object.keys(rawStatObj)) {
+    statObj[k] = k === 'aspd'
+      ? +(rawStatObj[k] * mult).toFixed(2)
+      : Math.max(mult < 1 ? 1 : 0, Math.round(rawStatObj[k] * mult));
+  }
 
   const keys = [], pos = getHeroPos(), st = T().stats;
 
@@ -910,6 +938,7 @@ function playHandCard(idx) {
   }
 
 
+  state.cardsPlayedThisBattle = (state.cardsPlayedThisBattle || 0) + 1;
   applyStatBoost(td.stat);
 
   drawCards(1); renderBattleStats(); renderHand(); checkBattleEnd();
@@ -1119,6 +1148,7 @@ function resolveEnemyAttack(enemy) {
   let behaviorMult = 1;
   if (enemy.behavior === 'burst' && enemy.attackCount % 3 === 0) behaviorMult = 1.8;
   if (enemy.behavior === 'enrage' && enemy.hp <= enemy.maxHp * 0.35) behaviorMult *= 1.45;
+  behaviorMult *= battleEnrageMult();
   const effectiveAtk = enemy.atk * behaviorMult;
 
   const rawEnemyAtk = Math.max(1, Math.round(effectiveAtk));
@@ -1238,6 +1268,12 @@ function checkBattleEnd() {
 }
 
 
+function battleEnrageMult() {
+  const over = (state.battleTime || 0) - BALANCE.enrageStartSec;
+  if (over <= 0) return 1;
+  return 1 + Math.min(BALANCE.enrageCap, over * BALANCE.enragePerSec);
+}
+
 function battleLoop(ts) {
 
   if (state.phase !== 'battle') return;
@@ -1260,6 +1296,12 @@ function battleLoop(ts) {
     if (state.battleActive && !state.waveCleared) {
 
       updatePendingHits(dt);
+
+      state.battleTime = (state.battleTime || 0) + dt;
+      if (!state.enrageWarned && state.battleTime > BALANCE.enrageStartSec) {
+        state.enrageWarned = true;
+        showToast(T().enrageWarn, 2200);
+      }
 
       const prevFloor = Math.floor(state.ki);
 
