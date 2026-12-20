@@ -126,7 +126,7 @@ function applyOrientationMode() {
   rootStyle.setProperty('--vp-top', Math.round(vv ? vv.offsetTop : 0) + 'px');
   rootStyle.setProperty('--vp-left', Math.round(vv ? vv.offsetLeft : 0) + 'px');
 
-  const shouldForce = vpH > vpW && vpW <= 900;
+  const shouldForce = false; // portrait stays upright; CSS portrait layout handles it
 
   document.documentElement.classList.toggle('force-landscape', shouldForce);
 
@@ -3116,7 +3116,6 @@ function renderPrep() {
 
 
   // Story event
-  const hasRelic = Boolean(state.relicChoices.length > 0 && !state.relicTaken);
 
   const storySec = document.getElementById('sec-story');
 
@@ -3134,14 +3133,7 @@ function renderPrep() {
 
     if (state.storyResolvedText) {
 
-      bodyEl.innerHTML = `<div class="story-result" role="status">✨ ${state.storyResolvedText}</div>
-        <button type="button" class="btn-gold story-continue" id="btn-story-continue">${hasRelic ? t.storyRelic : t.storyContinue}</button>`;
-      bodyEl.querySelector('#btn-story-continue').addEventListener('click', () => {
-        prepStep = hasRelic ? 'relic' : 'hub';
-        prepTab = 'route';
-        renderPrep();
-        document.querySelector('#prep-step-hub .prep-scroll').scrollTop = 0;
-      });
+      bodyEl.innerHTML = `<div class="story-result">✨ ${state.storyResolvedText}</div>`;
 
     } else {
 
@@ -3163,13 +3155,16 @@ function renderPrep() {
 
         btn.addEventListener('click', () => {
 
-          const i = Number(btn.dataset.storyIdx);
-          if (state.phase !== 'prep' || state.storyResolvedText || !Number.isInteger(i) || i < 0 || i > 1) return;
+          AudioEngine.init();
+
+          const i = parseInt(btn.getAttribute('data-story-idx'), 10);
+
+          if (state.storyResolvedText) return;
 
           pushUndo();
-          state.storyResolvedText = applyStoryChoice(state, state.storyStageKey, i);
-          renderPrep();
-          try { AudioEngine.init(); AudioEngine.playMerge(); } catch { /* sound is optional */ }
+          state.storyResolvedText = applyStoryChoice(state.storyStageKey, i);
+
+          AudioEngine.playMerge(); renderPrep();
 
         });
 
@@ -3202,15 +3197,16 @@ function renderPrep() {
 
       btn.addEventListener('click', () => {
 
+        AudioEngine.init();
+
         const r = state.relicChoices[parseInt(btn.getAttribute('data-relic-idx'), 10)];
 
-        if (!r || state.relicTaken) return;
+        if (!r) return;
 
         pushUndo();
         state.relics.push(r); if (r.onAcquire) r.onAcquire(state);
 
-        state.relicTaken = true; renderPrep();
-        try { AudioEngine.init(); AudioEngine.playMerge(); } catch { /* sound is optional */ }
+        state.relicTaken = true; AudioEngine.playMerge(); renderPrep();
 
       });
 
@@ -3240,25 +3236,26 @@ function renderPrep() {
 
   // Toggle calm Step A (Reward Focus) vs Step B (3-Tab Hub)
 
-  const hasStory = Boolean(state.storyStageKey && t.story[state.storyStageKey]);
+  const hasStory = Boolean(state.storyStageKey && t.story[state.storyStageKey] && !state.storyResolvedText);
 
-  if ((prepStep === 'event' && !hasStory && !hasRelic) || (prepStep === 'relic' && !hasRelic)) prepStep = 'hub';
+  const hasRelic = Boolean(state.relicChoices.length > 0 && !state.relicTaken);
+
+  if (prepStep === 'event' && !hasStory && !hasRelic) prepStep = 'hub';
 
 
   const rewardWrap = document.getElementById('prep-step-event');
 
   const hubWrap = document.getElementById('prep-step-hub');
 
-  if (prepStep === 'event' || prepStep === 'relic') {
+  if (prepStep === 'event') {
 
     rewardWrap.style.display = 'flex';
 
     hubWrap.style.display = 'none';
 
-    const showStory = prepStep === 'event' && hasStory;
-    document.getElementById('sec-story').style.display = showStory ? 'block' : 'none';
+    document.getElementById('sec-story').style.display = hasStory ? 'block' : 'none';
 
-    document.getElementById('sec-relic').style.display = (!showStory && hasRelic) ? 'block' : 'none';
+    document.getElementById('sec-relic').style.display = (!hasStory && hasRelic) ? 'block' : 'none';
 
 
   } else {
@@ -3520,8 +3517,7 @@ document.querySelectorAll('[data-prep-tab]').forEach(btn => {
 
 document.getElementById('btn-next-battle').addEventListener('click', () => {
 
-  if (!state || state.phase !== 'prep' || prepStep !== 'hub') return;
-  try { AudioEngine.init(); } catch { /* sound is optional */ }
+  AudioEngine.init();
 
   if (currentMode() === 'scenario' && state.stageIndex < ENCOUNTERS.length - 1) {
 
@@ -3626,14 +3622,19 @@ window.addEventListener('orientationchange', () => {
 
 });
 
-window.addEventListener('load', () => {
-
+let booted = false;
+function boot() {
+  if (booted) return;
+  booted = true;
   applyStaticI18N();
-
   applyOrientationMode();
-
   titleLoop();
-
-});
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}
+window.addEventListener('load', boot);
 
 })();

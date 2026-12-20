@@ -87,7 +87,6 @@ const I18N = {
     prepPrefix: '정비턴',
 
     nextBtn: '다음 전투로 →',
-    storyContinue: '다음 경로 고르기 →', storyRelic: '유물 고르기 →',
 
     autoMerge: n => `✨ 합성 실행 (${n}건)`,
 
@@ -418,7 +417,6 @@ const I18N = {
     prepPrefix: 'Prep',
 
     nextBtn: 'Next Battle →',
-    storyContinue: 'Choose the next route →', storyRelic: 'Choose a relic →',
 
     autoMerge: n => `✨ Auto Merge (${n})`,
 
@@ -749,7 +747,6 @@ const I18N = {
     prepPrefix: '整备',
 
     nextBtn: '下一场战斗 →',
-    storyContinue: '选择下一条路线 →', storyRelic: '选择遗物 →',
 
     autoMerge: n => `✨ 一键合成 (${n}项)`,
 
@@ -949,7 +946,7 @@ const I18N = {
 
           { l: '收集余烬', e: '获得 35 魂石', r: () => '从石灯中拾获了35枚清澈魂石。' },
 
-          { l: '轻触灯笼', e: '魂石 +25', r: () => '蓝色余响凝聚成魂石。（魂石 +25）' },
+          { l: '轻触灯笼', e: '永久攻击+6', r: () => '蓝色余响凝于剑尖。（攻击+6）' },
 
           { l: '静心调息', e: '最大生命+12 · 回复30%', r: () => '气息清朗，最大生命+12并回复了伤势。' }
 

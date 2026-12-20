@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>뿌리숲의 수호자 — Rootwood Guardian</title>
-  <link rel="stylesheet" href="./css/style.css?v=20261221-story-choice">
+  <link rel="stylesheet" href="./css/style.css?v=20261221-portrait-fix">
 </head>
 <body>
 <div id="app">
@@ -21,16 +21,16 @@
       <button id="btn-title-mute" class="icon-btn" title="Mute">🔊</button>
     </div>
     <div class="title-card">
-      <div class="title-sub" id="ui-subtitle"></div>
-      <h1 class="title-main" id="ui-title"></h1>
-      <p class="title-rules" id="ui-rules"></p>
+      <div class="title-sub" id="ui-subtitle">정령 덱빌딩 오토배틀러</div>
+      <h1 class="title-main" id="ui-title">뿌리숲의 수호자</h1>
+      <p class="title-rules" id="ui-rules">랜덤 덱 6~8장 · 영구 카드 / 일시 카드</p>
       <div class="mode-select">
-        <button class="mode-btn active" data-mode="scenario"><span class="mode-name"></span><span class="mode-desc"></span></button>
-        <button class="mode-btn" data-mode="endless"><span class="mode-name"></span><span class="mode-desc"></span></button>
-        <button class="mode-btn" data-mode="abyss"><span class="mode-name"></span><span class="mode-desc"></span></button>
+        <button class="mode-btn active" data-mode="scenario"><span class="mode-name">시나리오</span><span class="mode-desc">9단계 이야기 · 단계마다 배경 변화</span></button>
+        <button class="mode-btn" data-mode="endless"><span class="mode-name">무한도전</span><span class="mode-desc">끝없음 · 단계마다 적 +8% · 5단계마다 보스</span></button>
+        <button class="mode-btn" data-mode="abyss"><span class="mode-name">심연</span><span class="mode-desc">10단계 · 아군 패널티 + 적 버프</span></button>
       </div>
       <div class="title-actions">
-        <button id="btn-start" class="btn-gold" style="padding:13px 38px;font-size:16px;"></button>
+        <button id="btn-start" class="btn-gold" style="padding:13px 38px;font-size:16px;">게임 시작</button>
       </div>
     </div>
   </section>
@@ -155,17 +155,17 @@
 
         <!-- TAB 2: NEXT ROUTE -->
         <div class="prep-tab-panel" id="tab-panel-route">
-          <div class="prep-action-bar">
-            <div class="prep-next-label" id="prep-sub"></div>
-            <button id="btn-next-battle" class="btn-gold" style="padding:8px 22px;font-size:12.5px;"></button>
-          </div>
-          <div class="route-choices-bar" id="route-choices-bar"></div>
           <section class="map-panel">
             <div class="map-stage-row">
               <div class="map-canvas-wrap"><canvas id="map-canvas"></canvas></div>
               <aside class="map-legend" id="map-legend"></aside>
             </div>
           </section>
+          <div class="prep-action-bar">
+            <div class="prep-next-label" id="prep-sub"></div>
+            <button id="btn-next-battle" class="btn-gold" style="padding:8px 22px;font-size:12.5px;"></button>
+          </div>
+          <div class="route-choices-bar" id="route-choices-bar"></div>
         </div>
       </div>
     </div>
@@ -211,9 +211,9 @@
 </div>
 
 
-  <script src="./js/i18n.js?v=20261221-story-choice"></script>
-  <script src="./js/data.js?v=20261221-story-choice"></script>
-  <script src="./js/audio.js?v=20261220-dedicated-art"></script>
-  <script src="./js/game.js?v=20261221-story-choice"></script>
+  <script src="./js/i18n.js?v=20261221-portrait-fix"></script>
+  <script src="./js/data.js?v=20261221-portrait-fix"></script>
+  <script src="./js/audio.js?v=20261221-portrait-fix"></script>
+  <script src="./js/game.js?v=20261221-portrait-fix"></script>
 </body>
 </html>
