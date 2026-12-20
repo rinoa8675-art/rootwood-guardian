@@ -1,0 +1,25 @@
+name: unpack-elite-crit-fix
+on:
+  push:
+    paths: ["rootwood-guardian-elite-crit-fix.zip"]
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack zip over repo root
+        run: |
+          set -e
+          rm -rf /tmp/unpacked && mkdir -p /tmp/unpacked
+          unzip -q rootwood-guardian-elite-crit-fix.zip -d /tmp/unpacked
+          if [ -d /tmp/unpacked/rootwood-guardian ]; then SRC=/tmp/unpacked/rootwood-guardian; else SRC=/tmp/unpacked; fi
+          rm -rf "$SRC/.git"
+          cp -a "$SRC"/. .
+          rm -f rootwood-guardian-elite-crit-fix.zip .github/workflows/unpack-elite-crit-fix.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Apply elite-crit-fix"
+          git push
