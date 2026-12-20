@@ -1052,3 +1052,20 @@ html.force-landscape #app {
   .random-deck-card .deck-chip { padding: 8px 6px; font-size: 12px; }
   #btn-deck-setup-confirm { width: auto; min-width: 280px; padding: 12px 28px; font-size: 15px; }
 }
+
+/* ===== Deckbuilding: reward pick / remove / merge (2026-12-21) ===== */
+.deck-build-hint { font-size: 12px; color: var(--subtext); margin: 0 0 8px; line-height: 1.45; }
+.reward-add-btn { padding: 7px 14px; font-size: 12px; font-weight: 800; }
+.btn-merge { background: linear-gradient(135deg, #f5c85b, #e8a33d); border: 1px solid #ffe394; color: #171004; border-radius: 6px; padding: 4px 8px; font-size: 10.5px; font-weight: 900; white-space: nowrap; }
+.btn-merge:hover { filter: brightness(1.1); }
+.btn-purge:disabled { opacity: .38; }
+.deck-status-list { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+.deck-row { flex: 0 0 auto; width: 100%; max-width: 560px; height: auto; min-height: 58px; max-height: none; overflow: visible; margin: 0 auto; }
+.deck-row-right { flex-wrap: wrap; justify-content: flex-end; }
+@media (orientation: portrait) {
+  .reward-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .reward-slot { flex: none; min-width: 0; }
+  .reward-slot .game-card { width: 100%; max-width: none; min-height: 118px; }
+  .reward-add-btn { width: 100%; padding: 8px 4px; font-size: 11.5px; }
+  .deck-row { max-width: 100%; }
+}

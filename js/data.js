@@ -124,10 +124,12 @@ const CARD_DEFS = {
 
 const CARD_IDS = Object.keys(CARD_DEFS);
 
-// Simple start: a random 6-8 card deck, hand of 5. There is no deck-type
-// choice and cards are never added. Permanent cards raise one stat;
-// temporary cards apply one immediate effect. There is no post-battle
-// permanent-stat reward choice.
+// Deckbuilding loop: start from a random 6-8 card base deck, then after
+// every cleared stage pick 1 of 3 reward cards to add, remove cards for
+// stones, and merge 3 identical cards (same kind + tier) into one card of
+// the next tier. Permanent cards raise one stat; temporary cards apply
+// one immediate effect. A card never does both, at any tier. There is no
+// post-battle permanent-stat reward choice: growth comes from cards.
 // No free refill: playing a card does NOT draw a replacement. New cards
 // only come from paying stones (paid draw, cost rises each use in the
 // same battle) or from playing a draw card.
@@ -159,6 +161,13 @@ const BALANCE = {
   drawCostBase: 5,
   drawCostStep: 5
 };
+const DECK_MIN_SIZE = 5;      // removal cannot shrink the deck below this
+const CARD_REMOVE_COST = 15;  // stones to remove one card in prep
+const CARD_MERGE_COUNT = 3;   // identical cards needed to merge
+const CARD_MAX_TIER = 3;
+const CARD_TIER_MULT = [1, 2.2, 4.8]; // effect multiplier per tier (index tier-1)
+const CARD_REWARD_CHOICES = 3;
+const CARD_REWARD_SKIP_STONES = 10;
 const STARTER_DECK_MIN = 6;
 const STARTER_DECK_MAX = 8;
 // Weighted random pool across permanent and temporary cards.
@@ -202,6 +211,22 @@ function buildRandomStarterDeckIds(random = Math.random) {
   return ids;
 }
 
+
+// Post-stage reward: distinct weighted choices so the pick is a real
+// deckbuilding decision (add a new effect vs. stack toward a merge).
+function pickCardRewardIds(random = Math.random) {
+  const ids = [];
+  let guard = 0;
+  while (ids.length < CARD_REWARD_CHOICES && guard++ < 100) {
+    const id = pickWeightedCard(random);
+    if (!ids.includes(id)) ids.push(id);
+  }
+  for (const id of CARD_IDS) {
+    if (ids.length >= CARD_REWARD_CHOICES) break;
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
 
 const RELIC_DEFS = [
 

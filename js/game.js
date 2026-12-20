@@ -231,7 +231,26 @@ function renderModeSelect() {
 }
 
 
-function makeCard(defId) { return { uid: 'c' + (uidCounter++), defId }; }
+function makeCard(defId, tier = 1) { return { uid: 'c' + (uidCounter++), defId, tier }; }
+function cardTier(card) { return Math.min(CARD_MAX_TIER, Math.max(1, (card && card.tier) || 1)); }
+// Effective definition for a card instance: same single effect, scaled by
+// tier. Merging never adds a second effect (permanent XOR temporary).
+function effectiveCardDef(card) {
+  const base = CARD_DEFS[card.defId];
+  const tier = cardTier(card);
+  if (tier === 1) return base;
+  const mult = CARD_TIER_MULT[tier - 1];
+  const def = { ...base, cost: base.cost + (tier - 1) };
+  if (base.kind === 'permanent') {
+    const [stat, value] = Object.entries(base.stat)[0];
+    def.stat = { [stat]: stat === 'aspd' ? +(value * mult).toFixed(2) : Math.round(value * mult) };
+  } else if (base.temp.type === 'draw') {
+    def.temp = { type: 'draw', value: base.temp.value + (tier - 1) };
+  } else {
+    def.temp = { type: base.temp.type, value: Math.round(base.temp.value * mult) };
+  }
+  return def;
+}
 
 function buildRandomStarterDeck() {
   return buildRandomStarterDeckIds().map(defId => makeCard(defId));
@@ -239,9 +258,13 @@ function buildRandomStarterDeck() {
 
 function groupedDeckCards() {
   const grouped = new Map();
-  (state.deck || []).forEach(card =>
-    grouped.set(card.defId, (grouped.get(card.defId) || 0) + 1));
-  return [...grouped.entries()].map(([defId, count]) => ({ defId, count }));
+  (state.deck || []).forEach(card => {
+    const key = card.defId + ':' + cardTier(card);
+    const item = grouped.get(key) || { defId: card.defId, tier: cardTier(card), count: 0 };
+    item.count++;
+    grouped.set(key, item);
+  });
+  return [...grouped.values()];
 }
 
 function starterDeckText() {
@@ -421,7 +444,7 @@ function newRun(mode) {
 
     battleActive: false, waveCleared: false, burnTickTimer: 0,
 
-    relicChoices: [], relicTaken: false,
+    relicChoices: [], relicTaken: false, cardRewardChoices: [], cardRewardTaken: true,
 
     healUsed: false,
 
@@ -455,7 +478,7 @@ function renderDeckSetup() {
   confirmBtn.textContent = t.deckSetupConfirm;
   confirmBtn.disabled = state.deck.length === 0;
   const chips = grouped.map(item =>
-    `<span class="deck-chip kind-${CARD_DEFS[item.defId].kind}"><span class="deck-chip-icon">${CARD_ICONS[item.defId]}</span>${t.cards[item.defId].name} · ${cardValueText(CARD_DEFS[item.defId])} ×${item.count}</span>`
+    `<span class="deck-chip kind-${CARD_DEFS[item.defId].kind}"><span class="deck-chip-icon">${CARD_ICONS[item.defId]}</span>${t.cards[item.defId].name}${item.tier > 1 ? ' ' + t.tierStars(item.tier) : ''} · ${cardValueText(effectiveCardDef({ defId: item.defId, tier: item.tier }))} ×${item.count}</span>`
   ).join('');
   document.getElementById('deck-setup-grid').innerHTML =
     `<div class="deck-type-card selected random-deck-card">
@@ -604,11 +627,12 @@ function cardValueText(def) {
 
 function buildCardHTML(card, opts = {}) {
 
-  const def = CARD_DEFS[card.defId];
+  const def = effectiveCardDef(card);
+  const tier = cardTier(card);
 
   const ct = T().cards[card.defId];
 
-  const classes = ['game-card', `ctype-${def.id}`, `kind-${def.kind}`];
+  const classes = ['game-card', `ctype-${def.id}`, `kind-${def.kind}`, `tier-${tier}`];
 
   if (opts.playable) classes.push('playable');
 
@@ -624,7 +648,7 @@ function buildCardHTML(card, opts = {}) {
 
         <div class="card-title-wrap">
 
-          <span class="card-name">${ct.name}</span>
+          <span class="card-name">${ct.name}${tier > 1 ? ' ' + T().tierStars(tier) : ''}</span>
 
         </div>
 
@@ -880,7 +904,7 @@ function renderHand() {
 
   row.innerHTML = state.hand.map((card, i) => {
 
-    const def = CARD_DEFS[card.defId];
+    const def = effectiveCardDef(card);
 
     const canPlay = state.battleActive && !state.waveCleared && state.ki >= def.cost;
 
@@ -986,7 +1010,7 @@ function playHandCard(idx) {
 
   if (!card) return;
 
-  const def = CARD_DEFS[card.defId];
+  const def = effectiveCardDef(card);
 
   if (state.ki < def.cost) return;
 
@@ -3003,6 +3027,9 @@ function enterPrepPhase() {
 
   else { state.relicChoices = []; state.relicTaken = true; }
 
+  state.cardRewardChoices = pickCardRewardIds();
+  state.cardRewardTaken = false;
+
   state.routeChoice = 'std'; undoStack = [];
 
   state.storyStageKey = (currentMode() === 'scenario' && T().story[state.stageIndex]) ? state.stageIndex : null;
@@ -3114,6 +3141,42 @@ function renderPrep() {
 
   }
 
+
+  // Card reward: pick 1 of 3 to add to the deck (or skip for stones).
+  // This is the deckbuilding step after every cleared stage.
+  const cardRewardSec = document.getElementById('sec-card-reward');
+  const hasCardReward = Boolean(state.cardRewardChoices && state.cardRewardChoices.length > 0 && !state.cardRewardTaken);
+  if (cardRewardSec) {
+    document.getElementById('card-reward-title').textContent = t.cardRewardHead;
+    document.getElementById('card-reward-sub').textContent = t.cardRewardSub;
+    const skipBtn = document.getElementById('btn-card-reward-skip');
+    skipBtn.textContent = t.cardRewardSkip(CARD_REWARD_SKIP_STONES);
+    skipBtn.onclick = () => {
+      if (state.cardRewardTaken) return;
+      AudioEngine.init(); pushUndo();
+      state.cardRewardTaken = true;
+      state.stones += CARD_REWARD_SKIP_STONES;
+      AudioEngine.playCard(1); renderPrep();
+    };
+    const grid = document.getElementById('card-reward-grid');
+    grid.innerHTML = hasCardReward ? state.cardRewardChoices.map((defId, i) => {
+      const owned = state.deck.filter(c => c.defId === defId && cardTier(c) === 1).length;
+      return `<div class="reward-slot">${buildCardHTML({ defId, tier: 1 }, { playable: true, attr: `data-card-reward-idx="${i}" role="button" tabindex="0"` })}<button class="btn reward-add-btn" data-card-reward-add="${i}">${t.addCardBtn}${owned ? ` · ×${owned}` : ''}</button></div>`;
+    }).join('') : '';
+    grid.querySelectorAll('[data-card-reward-idx], [data-card-reward-add]').forEach(el => {
+      el.addEventListener('click', () => {
+        const i = parseInt(el.getAttribute('data-card-reward-idx') || el.getAttribute('data-card-reward-add'), 10);
+        const defId = state.cardRewardChoices[i];
+        if (!defId || state.cardRewardTaken) return;
+        AudioEngine.init(); pushUndo();
+        state.deck.push(makeCard(defId));
+        state.cardRewardTaken = true;
+        AudioEngine.playMerge();
+        showToast(t.toastCardAdded(t.cards[defId].name));
+        renderPrep();
+      });
+    });
+  }
 
   // Story event
 
@@ -3228,10 +3291,12 @@ function renderPrep() {
 
   const grouped = {};
 
-  state.deck.forEach(c => { const k = c.defId; if (!grouped[k]) grouped[k] = []; grouped[k].push(c); });
+  state.deck.forEach(c => { const k = c.defId + ':' + cardTier(c); if (!grouped[k]) grouped[k] = []; grouped[k].push(c); });
 
-  const keys = Object.keys(grouped).sort((a, b) =>
-    t.cards[a].name.localeCompare(t.cards[b].name));
+  const keys = Object.keys(grouped).sort((a, b) => {
+    const [da, ta] = a.split(':'), [db, tb] = b.split(':');
+    return t.cards[da].name.localeCompare(t.cards[db].name) || Number(ta) - Number(tb);
+  });
 
 
   // Toggle calm Step A (Reward Focus) vs Step B (3-Tab Hub)
@@ -3240,7 +3305,7 @@ function renderPrep() {
 
   const hasRelic = Boolean(state.relicChoices.length > 0 && !state.relicTaken);
 
-  if (prepStep === 'event' && !hasStory && !hasRelic) prepStep = 'hub';
+  if (prepStep === 'event' && !hasCardReward && !hasStory && !hasRelic) prepStep = 'hub';
 
 
   const rewardWrap = document.getElementById('prep-step-event');
@@ -3253,9 +3318,11 @@ function renderPrep() {
 
     hubWrap.style.display = 'none';
 
-    document.getElementById('sec-story').style.display = hasStory ? 'block' : 'none';
+    if (cardRewardSec) cardRewardSec.style.display = hasCardReward ? 'block' : 'none';
 
-    document.getElementById('sec-relic').style.display = (!hasStory && hasRelic) ? 'block' : 'none';
+    document.getElementById('sec-story').style.display = (!hasCardReward && hasStory) ? 'block' : 'none';
+
+    document.getElementById('sec-relic').style.display = (!hasCardReward && !hasStory && hasRelic) ? 'block' : 'none';
 
 
   } else {
@@ -3283,11 +3350,17 @@ function renderPrep() {
 
   const listEl = document.getElementById('deck-status-list');
 
+  const hintEl = document.getElementById('deck-build-hint');
+  if (hintEl) hintEl.textContent = t.deckBuildHint;
+
   listEl.innerHTML = keys.map(k => {
 
-    const list = grouped[k], rep = list[0], def = CARD_DEFS[rep.defId], ct = t.cards[rep.defId];
+    const list = grouped[k], rep = list[0], def = effectiveCardDef(rep), ct = t.cards[rep.defId];
+    const tier = cardTier(rep);
+    const canMerge = list.length >= CARD_MERGE_COUNT && tier < CARD_MAX_TIER;
+    const canRemove = state.deck.length > DECK_MIN_SIZE && state.stones >= CARD_REMOVE_COST;
 
-    return `<div class="deck-row">
+    return `<div class="deck-row ${canMerge ? 'can-merge' : ''}">
 
       <div class="deck-row-left">
 
@@ -3295,7 +3368,7 @@ function renderPrep() {
 
         <div class="deck-row-info">
 
-          <div class="deck-row-name">${ct.name}</div>
+          <div class="deck-row-name">${ct.name}${tier > 1 ? ' ' + t.tierStars(tier) : ''}</div>
 
           <div class="deck-row-sub kind-${def.kind}">${cardValueText(def)}</div>
           <div class="deck-row-desc">${ct.desc || ''}</div>
@@ -3307,12 +3380,43 @@ function renderPrep() {
       <div class="deck-row-right">
 
         <span class="count-pill">×${list.length}</span>
+        ${canMerge ? `<button class="btn-merge" data-merge-key="${k}">${t.mergeCardBtn}</button>` : ''}
+        <button class="btn-purge" data-remove-key="${k}" ${canRemove ? '' : 'disabled'} title="${state.deck.length <= DECK_MIN_SIZE ? t.deckMinNote(DECK_MIN_SIZE) : ''}">${t.removeCardBtn(CARD_REMOVE_COST)}</button>
 
       </div>
 
     </div>`;
 
   }).join('');
+
+  listEl.querySelectorAll('[data-merge-key]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const [defId, tierStr] = btn.getAttribute('data-merge-key').split(':');
+      const tier = Number(tierStr);
+      const idxs = state.deck.map((c, i) => (c.defId === defId && cardTier(c) === tier) ? i : -1).filter(i => i >= 0);
+      if (idxs.length < CARD_MERGE_COUNT || tier >= CARD_MAX_TIER) return;
+      AudioEngine.init(); pushUndo();
+      idxs.slice(0, CARD_MERGE_COUNT).sort((a, b) => b - a).forEach(i => state.deck.splice(i, 1));
+      state.deck.push(makeCard(defId, tier + 1));
+      AudioEngine.playMerge();
+      showToast(t.toastCardMerged(t.cards[defId].name, t.tierStars(tier + 1)));
+      renderPrep();
+    });
+  });
+  listEl.querySelectorAll('[data-remove-key]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const [defId, tierStr] = btn.getAttribute('data-remove-key').split(':');
+      const tier = Number(tierStr);
+      const idx = state.deck.findIndex(c => c.defId === defId && cardTier(c) === tier);
+      if (idx < 0 || state.deck.length <= DECK_MIN_SIZE || state.stones < CARD_REMOVE_COST) return;
+      AudioEngine.init(); pushUndo();
+      state.deck.splice(idx, 1);
+      state.stones -= CARD_REMOVE_COST;
+      AudioEngine.playCard(1);
+      showToast(t.toastCardRemoved(t.cards[defId].name));
+      renderPrep();
+    });
+  });
 
   updateUndoButtons();
 

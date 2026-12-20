@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>뿌리숲의 수호자 — Rootwood Guardian</title>
-  <link rel="stylesheet" href="./css/style.css?v=20261221-deck-center">
+  <link rel="stylesheet" href="./css/style.css?v=20261221-deckbuilding">
 </head>
 <body>
 <div id="app">
@@ -118,8 +118,15 @@
       </div>
     </header>
 
-    <!-- STEP A: RELIC / STORY -->
+    <!-- STEP A: CARD REWARD / RELIC / STORY -->
     <div id="prep-step-event" class="prep-step-event" style="display:none;">
+      <section class="reward-stage-box" id="sec-card-reward" style="display:none;">
+        <div class="reward-stage-title" id="card-reward-title">🎴 카드 보상 — 1장 골라 덱에 넣기</div>
+        <p class="reward-stage-sub" id="card-reward-sub">같은 카드 3장이 모이면 정비 화면에서 합성할 수 있습니다</p>
+        <div class="reward-grid" id="card-reward-grid"></div>
+        <div style="margin-top:12px;"><button id="btn-card-reward-skip" class="btn" style="padding:8px 18px;font-size:12.5px;">건너뛰기 (+💎10)</button></div>
+      </section>
+
       <section class="reward-stage-box story-section" id="sec-story" style="display:none;">
         <div class="reward-stage-title" id="story-title"></div>
         <p class="story-vignette" id="story-vignette" style="text-align:left;"></p>
@@ -141,13 +148,14 @@
       </div>
 
       <div class="prep-scroll" style="padding-top:8px;">
-        <!-- TAB 1: DECK (fixed, view only) -->
+        <!-- TAB 1: DECK (add via reward / remove / merge) -->
         <div class="prep-tab-panel active" id="tab-panel-deck">
           <div class="synergy-strip" id="prep-synergies"></div>
           <section class="prep-sec">
             <div class="prep-sec-head">
               <div class="prep-sec-title" id="ui-deck-head"></div>
             </div>
+            <p class="deck-build-hint" id="deck-build-hint">보상 카드로 덱을 키우고, 빼기로 다듬고, 같은 카드 3장으로 합성하세요</p>
             <div class="deck-status-list" id="deck-status-list"></div>
             <div style="margin-top:10px;"><button id="btn-shop-heal" class="btn" style="padding:6px 16px;font-size:12px;"></button></div>
           </section>
@@ -211,9 +219,9 @@
 </div>
 
 
-  <script src="./js/i18n.js?v=20261221-deck-center"></script>
-  <script src="./js/data.js?v=20261221-deck-center"></script>
-  <script src="./js/audio.js?v=20261221-deck-center"></script>
-  <script src="./js/game.js?v=20261221-deck-center"></script>
+  <script src="./js/i18n.js?v=20261221-deckbuilding"></script>
+  <script src="./js/data.js?v=20261221-deckbuilding"></script>
+  <script src="./js/audio.js?v=20261221-deckbuilding"></script>
+  <script src="./js/game.js?v=20261221-deckbuilding"></script>
 </body>
 </html>
