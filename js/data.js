@@ -2,9 +2,17 @@
 // Card definitions, rarities, relics, enemy roster, encounters & asset manifest
 
 const ART_PATHS = {
-  bg0: './assets/bg_mint.webp',
-  bg1: './assets/bg_sunset.webp',
-  bg2: './assets/bg_dusk.webp',
+  // 9 dedicated stage background illustrations (assets/bg_stage1..9.webp,
+  // sliced by tools/slice_bosses_bgs.py from assets/sheets/bg_sheet1..3.webp)
+  bg0: './assets/bg_stage1.webp',
+  bg1: './assets/bg_stage2.webp',
+  bg2: './assets/bg_stage3.webp',
+  bg3: './assets/bg_stage4.webp',
+  bg4: './assets/bg_stage5.webp',
+  bg5: './assets/bg_stage6.webp',
+  bg6: './assets/bg_stage7.webp',
+  bg7: './assets/bg_stage8.webp',
+  bg8: './assets/bg_stage9.webp',
   hero: './assets/hero.webp',
   moth: './assets/enemy_moth.webp',
   imp: './assets/enemy_imp.webp',
@@ -62,8 +70,9 @@ const ART_PATHS = {
   mob_elderroot: './assets/mobs/elderroot.png'
 };
 
-// 50 pre-made boss illustrations (assets/bosses/boss01..50.webp, built by
-// tools/make_bosses.py). Bosses past the 50th reuse them with a hue rotate.
+// 50 dedicated boss illustrations (assets/bosses/boss01..50.webp, sliced by
+// tools/slice_bosses_bgs.py from assets/sheets/boss_sheet1..2.webp).
+// Bosses past the 50th reuse them with a hue rotate.
 const BOSS_ART_COUNT = 50;
 for (let i = 1; i <= BOSS_ART_COUNT; i++) {
   ART_PATHS['boss' + String(i).padStart(2, '0')] =
@@ -423,53 +432,17 @@ function bossArtFor(mode, stageIndex) {
   }
   if (mode === 'abyss') {
     const no = stageIndex >= 9 ? 50 : 41;
-    return { key: 'boss' + String(no).padStart(2, '0'), hue: 265, no };
+    return { key: 'boss' + String(no).padStart(2, '0'), hue: 0, no };
   }
   return null; // scenario keeps the original boss art
 }
 
-// Per-stage background palette: base biome image + hue rotate + tint wash,
-// so every scenario stage (and endless/abyss stage) looks different.
-const STAGE_BG = {
-  scenario: [
-    { biome: 0, hue: 0,   tint: 'rgba(60,180,140,0.10)' },
-    { biome: 0, hue: -28, tint: 'rgba(20,70,60,0.28)' },
-    { biome: 0, hue: 42,  tint: 'rgba(120,170,220,0.22)' },
-    { biome: 1, hue: 18,  tint: 'rgba(255,190,90,0.16)' },
-    { biome: 1, hue: -18, tint: 'rgba(190,90,50,0.20)' },
-    { biome: 1, hue: -52, tint: 'rgba(160,40,50,0.26)' },
-    { biome: 2, hue: 30,  tint: 'rgba(90,110,220,0.24)' },
-    { biome: 2, hue: -34, tint: 'rgba(70,30,110,0.34)' },
-    { biome: 2, hue: -70, tint: 'rgba(150,20,40,0.36)' }
-  ],
-  endless: [
-    { biome: 0, hue: 0,   tint: 'rgba(60,180,140,0.10)' },
-    { biome: 1, hue: 24,  tint: 'rgba(255,190,90,0.16)' },
-    { biome: 2, hue: 40,  tint: 'rgba(90,110,220,0.22)' },
-    { biome: 0, hue: 70,  tint: 'rgba(80,200,220,0.18)' },
-    { biome: 1, hue: -40, tint: 'rgba(200,60,60,0.24)' },
-    { biome: 2, hue: -30, tint: 'rgba(120,50,180,0.26)' },
-    { biome: 0, hue: -45, tint: 'rgba(30,110,90,0.26)' },
-    { biome: 1, hue: 55,  tint: 'rgba(255,220,120,0.18)' },
-    { biome: 2, hue: 80,  tint: 'rgba(60,200,190,0.20)' },
-    { biome: 0, hue: 120, tint: 'rgba(150,120,255,0.22)' },
-    { biome: 1, hue: -75, tint: 'rgba(180,40,90,0.26)' },
-    { biome: 2, hue: -80, tint: 'rgba(40,30,90,0.34)' }
-  ],
-  abyss: [
-    { biome: 2, hue: -40, tint: 'rgba(50,20,90,0.38)' },
-    { biome: 2, hue: -58, tint: 'rgba(70,15,80,0.42)' },
-    { biome: 1, hue: -70, tint: 'rgba(90,20,60,0.42)' },
-    { biome: 2, hue: 24,  tint: 'rgba(20,40,110,0.44)' },
-    { biome: 2, hue: -85, tint: 'rgba(120,15,45,0.46)' },
-    { biome: 0, hue: -60, tint: 'rgba(15,60,70,0.46)' },
-    { biome: 2, hue: 60,  tint: 'rgba(30,20,120,0.48)' },
-    { biome: 1, hue: -95, tint: 'rgba(110,25,25,0.48)' },
-    { biome: 2, hue: -110, tint: 'rgba(80,10,90,0.52)' },
-    { biome: 2, hue: -135, tint: 'rgba(140,10,30,0.55)' }
-  ]
-};
+// Per-stage dedicated background illustration: 9 unique stage paintings
+// (bg_stage1..9), no hue rotate / tint derivatives. Endless cycles the 9,
+// abyss walks them in reverse toward the blood-moon forest.
 function stageBg(mode, stageIndex) {
-  const list = STAGE_BG[mode] || STAGE_BG.scenario;
-  return list[stageIndex % list.length];
+  const order = mode === 'abyss'
+    ? [8, 7, 6, 5, 4, 3, 2, 1, 0, 8]
+    : [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  return { biome: order[stageIndex % order.length], hue: 0, tint: null };
 }
