@@ -329,9 +329,7 @@ function pickEncounterEnemies(enc, stageIndex) {
 }
 
 
-function applyStoryChoice(stageIdx, choiceIdx) {
-
-  const s = state;
+function applyStoryChoice(s, stageIdx, choiceIdx) {
 
   const ev = T().story[stageIdx];
 
@@ -341,7 +339,7 @@ function applyStoryChoice(stageIdx, choiceIdx) {
 
     if (choiceIdx === 0) { s.stones += 35; return ch.r(); }
 
-    s.stats.atk += 6; s.grown.atk += 6; return ch.r();
+    s.stones += 25; return ch.r();
 
   }
 

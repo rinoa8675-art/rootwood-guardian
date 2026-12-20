@@ -3116,6 +3116,7 @@ function renderPrep() {
 
 
   // Story event
+  const hasRelic = Boolean(state.relicChoices.length > 0 && !state.relicTaken);
 
   const storySec = document.getElementById('sec-story');
 
@@ -3133,7 +3134,14 @@ function renderPrep() {
 
     if (state.storyResolvedText) {
 
-      bodyEl.innerHTML = `<div class="story-result">✨ ${state.storyResolvedText}</div>`;
+      bodyEl.innerHTML = `<div class="story-result" role="status">✨ ${state.storyResolvedText}</div>
+        <button type="button" class="btn-gold story-continue" id="btn-story-continue">${hasRelic ? t.storyRelic : t.storyContinue}</button>`;
+      bodyEl.querySelector('#btn-story-continue').addEventListener('click', () => {
+        prepStep = hasRelic ? 'relic' : 'hub';
+        prepTab = 'route';
+        renderPrep();
+        document.querySelector('#prep-step-hub .prep-scroll').scrollTop = 0;
+      });
 
     } else {
 
@@ -3155,16 +3163,13 @@ function renderPrep() {
 
         btn.addEventListener('click', () => {
 
-          AudioEngine.init();
-
-          const i = parseInt(btn.getAttribute('data-story-idx'), 10);
-
-          if (state.storyResolvedText) return;
+          const i = Number(btn.dataset.storyIdx);
+          if (state.phase !== 'prep' || state.storyResolvedText || !Number.isInteger(i) || i < 0 || i > 1) return;
 
           pushUndo();
-          state.storyResolvedText = applyStoryChoice(state.storyStageKey, i);
-
-          AudioEngine.playMerge(); renderPrep();
+          state.storyResolvedText = applyStoryChoice(state, state.storyStageKey, i);
+          renderPrep();
+          try { AudioEngine.init(); AudioEngine.playMerge(); } catch { /* sound is optional */ }
 
         });
 
@@ -3197,16 +3202,15 @@ function renderPrep() {
 
       btn.addEventListener('click', () => {
 
-        AudioEngine.init();
-
         const r = state.relicChoices[parseInt(btn.getAttribute('data-relic-idx'), 10)];
 
-        if (!r) return;
+        if (!r || state.relicTaken) return;
 
         pushUndo();
         state.relics.push(r); if (r.onAcquire) r.onAcquire(state);
 
-        state.relicTaken = true; AudioEngine.playMerge(); renderPrep();
+        state.relicTaken = true; renderPrep();
+        try { AudioEngine.init(); AudioEngine.playMerge(); } catch { /* sound is optional */ }
 
       });
 
@@ -3236,26 +3240,25 @@ function renderPrep() {
 
   // Toggle calm Step A (Reward Focus) vs Step B (3-Tab Hub)
 
-  const hasStory = Boolean(state.storyStageKey && t.story[state.storyStageKey] && !state.storyResolvedText);
+  const hasStory = Boolean(state.storyStageKey && t.story[state.storyStageKey]);
 
-  const hasRelic = Boolean(state.relicChoices.length > 0 && !state.relicTaken);
-
-  if (prepStep === 'event' && !hasStory && !hasRelic) prepStep = 'hub';
+  if ((prepStep === 'event' && !hasStory && !hasRelic) || (prepStep === 'relic' && !hasRelic)) prepStep = 'hub';
 
 
   const rewardWrap = document.getElementById('prep-step-event');
 
   const hubWrap = document.getElementById('prep-step-hub');
 
-  if (prepStep === 'event') {
+  if (prepStep === 'event' || prepStep === 'relic') {
 
     rewardWrap.style.display = 'flex';
 
     hubWrap.style.display = 'none';
 
-    document.getElementById('sec-story').style.display = hasStory ? 'block' : 'none';
+    const showStory = prepStep === 'event' && hasStory;
+    document.getElementById('sec-story').style.display = showStory ? 'block' : 'none';
 
-    document.getElementById('sec-relic').style.display = (!hasStory && hasRelic) ? 'block' : 'none';
+    document.getElementById('sec-relic').style.display = (!showStory && hasRelic) ? 'block' : 'none';
 
 
   } else {
@@ -3517,7 +3520,8 @@ document.querySelectorAll('[data-prep-tab]').forEach(btn => {
 
 document.getElementById('btn-next-battle').addEventListener('click', () => {
 
-  AudioEngine.init();
+  if (!state || state.phase !== 'prep' || prepStep !== 'hub') return;
+  try { AudioEngine.init(); } catch { /* sound is optional */ }
 
   if (currentMode() === 'scenario' && state.stageIndex < ENCOUNTERS.length - 1) {
 
