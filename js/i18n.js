@@ -260,13 +260,13 @@ const I18N = {
 
       heartwood: { name: '고목의 심장', desc: '전투 시작 시 보호막 +28 획득' },
 
-      feather:   { name: '붉은 깃털', desc: '즉시 공격 +6 영구 증가' },
+      feather:   { name: '붉은 깃털', desc: '즉시 영혼석 +25' },
 
-      souljar:   { name: '혼불 항아리', desc: '즉시 공격 +3, 최대체력 +10 영구 증가' },
+      souljar:   { name: '혼불 항아리', desc: '즉시 체력 +30 회복' },
 
-      windbell:  { name: '바람의 방울', desc: '즉시 속도 +25% 영구 증가' },
+      windbell:  { name: '바람의 방울', desc: '즉시 영혼석 +20' },
 
-      dagger:    { name: '피의 비수', desc: '즉시 체력 +20, 치명타 시 체력 +3 회복' },
+      dagger:    { name: '피의 비수', desc: '즉시 체력 +20 회복, 치명타 시 체력 +3 회복' },
 
       ember:     { name: '불씨의 부적', desc: '화상 피해 +50%, 전투 시작 시 화상 4 부여' },
 
@@ -286,7 +286,7 @@ const I18N = {
 
           { l: '불씨를 거둔다', e: '영혼석 +35 획득', r: () => '석등 속에서 맑은 영혼석 35개를 건져 올렸다.' },
 
-          { l: '등불에 손을 얹는다', e: '영구 공격 +6', r: () => '푸른 잔향이 검끝에 스몄다. (공격 +6)' },
+          { l: '등불에 손을 얹는다', e: '영혼석 +25', r: () => '푸른 잔향이 영혼석으로 맺혔다. (영혼석 +25)' },
 
           { l: '조용히 기를 가다듬는다', e: '최대 체력 +12 · 체력 30% 회복', r: () => '숨결이 맑아지며 최대 체력이 +12 늘고 상처가 아물었다.' }
 
@@ -302,9 +302,9 @@ const I18N = {
 
         choices: [
 
-          { l: '수액을 마신다', e: '체력 -18 · 영구 공격 +10', r: () => '타오르는 기운이 혈맥을 관통한다. (공격 +10)' },
+          { l: '수액을 마신다', e: '체력 -18 · 영혼석 +45', r: () => '타오르는 기운이 영혼석으로 굳었다. (영혼석 +45)' },
 
-          { l: '병에 담아 정화한다', e: '영구 방어 +3 · 최대 체력 +20', r: () => '맑은 이슬로 변한 수액이 몸을 감싼다. (방어 +3, 체력 +20)' },
+          { l: '병에 담아 정화한다', e: '체력 +40 회복', r: () => '맑은 이슬로 변한 수액이 상처를 감싼다. (체력 +40)' },
 
           { l: '샘가에 영혼석을 바친다', e: '영혼석 -20 · 무작위 유물 1개 획득', r: n => `샘물이 갈라지며 유물 「${n}」이(가) 떠올랐다!` }
 
@@ -320,9 +320,9 @@ const I18N = {
 
         choices: [
 
-          { l: '검붉은 가시를 베어낸다', e: '영구 공격 +10 · 공속 +0.16', r: () => '칼끝에 벼린 의지가 날카롭게 선다. (공격 +10, 공속 +0.16)' },
+          { l: '검붉은 가시를 베어낸다', e: '영혼석 +50', r: () => '베어낸 가시가 영혼석으로 흩어졌다. (영혼석 +50)' },
 
-          { l: '뿌리의 온기를 품는다', e: '체력 완전 회복 · 방어 +6, 체력 +30', r: () => '오래된 숲의 온기가 온몸을 가득 채웠다.' },
+          { l: '뿌리의 온기를 품는다', e: '체력 완전 회복', r: () => '오래된 숲의 온기가 온몸을 가득 채웠다.' },
 
           { l: '기억의 불씨를 해방한다', e: '공격 +12 · 합성 지원 카드 1장', r: (n, st) => `기억이 「${n} ${st}」 카드로 피어났다. (공격 +12)` }
 
@@ -590,13 +590,13 @@ const I18N = {
 
       heartwood: { name: 'Heartwood Core', desc: 'Start each battle with Shield +28' },
 
-      feather:   { name: 'Crimson Plume', desc: 'Instant ATK +6' },
+      feather:   { name: 'Crimson Plume', desc: 'Instant Soul Stones +25' },
 
-      souljar:   { name: 'Spirit Jar', desc: 'Immediately ATK +3 & Max HP +10 permanently' },
+      souljar:   { name: 'Spirit Jar', desc: 'Instant heal 30 HP' },
 
-      windbell:  { name: 'Wind Chime', desc: 'Instant Speed +25%' },
+      windbell:  { name: 'Wind Chime', desc: 'Instant Soul Stones +20' },
 
-      dagger:    { name: 'Night Fang', desc: 'Instant Max HP +20; crits heal 3 HP' },
+      dagger:    { name: 'Night Fang', desc: 'Instant heal 20 HP; crits heal 3 HP' },
 
       ember:     { name: 'Ember Charm', desc: 'Burn DMG +50%; apply 4 Burn at start' },
 
@@ -616,7 +616,7 @@ const I18N = {
 
           { l: 'Gather the embers', e: 'Gain 35 Soul Stones', r: () => 'You gathered 35 luminous Soul Stones.' },
 
-          { l: 'Touch the lantern', e: 'Permanent ATK +6', r: () => 'The blue echo settled on your blade. (ATK +6)' },
+          { l: 'Touch the lantern', e: 'Soul Stones +25', r: () => 'The blue echo crystallized. (Soul Stones +25)' },
 
           { l: 'Calm your breath', e: 'Max HP +12 · Heal 30%', r: () => 'Your spirit steadied: Max HP +12 and wounds mended.' }
 
@@ -632,9 +632,9 @@ const I18N = {
 
         choices: [
 
-          { l: 'Drink the sap', e: 'HP -18 · Perm ATK +10', r: () => 'Fierce warmth surges through you (ATK +10).' },
+          { l: 'Drink the sap', e: 'HP -18 · Soul Stones +45', r: () => 'Fierce warmth crystallized. (Soul Stones +45)' },
 
-          { l: 'Purify in a vial', e: 'Perm DEF +3 · Max HP +20', r: () => 'Clear dew shields your body (DEF +3, Max HP +20).' },
+          { l: 'Purify in a vial', e: 'Heal 40 HP', r: () => 'Clear dew mends your wounds. (HP +40)' },
 
           { l: 'Offer Soul Stones', e: 'Stones -20 · Random Relic', r: n => `The spring bestowed the relic ${n}!` }
 

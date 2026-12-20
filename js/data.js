@@ -200,13 +200,13 @@ const RELIC_DEFS = [
 
   { id: 'heartwood', icon: '🪵' },
 
-  { id: 'feather', icon: '🪶', onAcquire: s => { s.stats.atk += 6; s.grown.atk += 6; } },
+  { id: 'feather', icon: '🪶', onAcquire: s => { s.stones += 25; } },
 
-  { id: 'souljar', icon: '🫙', onAcquire: s => { s.stats.atk += 3; s.grown.atk += 3; s.stats.maxHp += 10; s.grown.maxHp += 10; s.hp = Math.min(s.stats.maxHp, s.hp + 10); } },
+  { id: 'souljar', icon: '🫙', onAcquire: s => { s.hp = Math.min(s.stats.maxHp, s.hp + 30); } },
 
-  { id: 'windbell', icon: '🎐', onAcquire: s => { s.stats.aspd = +(s.stats.aspd + 0.18).toFixed(2); s.grown.aspd = +(s.grown.aspd + 0.18).toFixed(2); } },
+  { id: 'windbell', icon: '🎐', onAcquire: s => { s.stones += 20; } },
 
-  { id: 'dagger', icon: '🌙', onAcquire: s => { s.stats.maxHp += 20; s.grown.maxHp += 20; s.hp = Math.min(s.stats.maxHp, s.hp + 20); } },
+  { id: 'dagger', icon: '🌙', onAcquire: s => { s.hp = Math.min(s.stats.maxHp, s.hp + 20); } },
 
   { id: 'ember', icon: '🕯️' },
 
@@ -338,17 +338,17 @@ function applyStoryChoice(stageIdx, choiceIdx) {
 
   if (stageIdx === 5) {
 
-    if (choiceIdx === 0) { s.hp = Math.max(1, s.hp - 18); s.stats.atk += 10; s.grown.atk += 10; return ch.r(); }
+    if (choiceIdx === 0) { s.hp = Math.max(1, s.hp - 18); s.stones += 45; return ch.r(); }
 
-    s.stats.def += 3; s.grown.def += 3; s.stats.maxHp += 20; s.grown.maxHp += 20; s.hp = Math.min(s.stats.maxHp, s.hp + 20); return ch.r();
+    s.hp = Math.min(s.stats.maxHp, s.hp + 40); return ch.r();
 
   }
 
   if (stageIdx === 8) {
 
-    if (choiceIdx === 0) { s.stats.atk += 10; s.grown.atk += 10; s.stats.aspd = +(s.stats.aspd + 0.16).toFixed(2); s.grown.aspd = +(s.grown.aspd + 0.16).toFixed(2); return ch.r(); }
+    if (choiceIdx === 0) { s.stones += 50; return ch.r(); }
 
-    s.hp = s.stats.maxHp; s.stats.def += 6; s.grown.def += 6; s.stats.maxHp += 30; s.grown.maxHp += 30; return ch.r();
+    s.hp = s.stats.maxHp; return ch.r();
 
   }
 
