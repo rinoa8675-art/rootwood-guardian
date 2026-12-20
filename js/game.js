@@ -191,7 +191,17 @@ function abyssUnlocked() {
 }
 function currentMode() { return (state && state.mode) || selectedMode; }
 function encounterFor(stageIndex) {
-  return getEncounter(currentMode(), stageIndex === undefined ? state.stageIndex : stageIndex);
+  const idx = stageIndex === undefined ? state.stageIndex : stageIndex;
+  const base = getEncounter(currentMode(), idx);
+  // Choosing the elite route turns THIS stage into an elite encounter
+  // (elite lead + escorts, stat multipliers in startBattle, relic reward).
+  // It used to only grant +20 stones and change nothing about the fight.
+  const route = state.phase === 'battle' ? state.battleRoute : state.routeChoice;
+  if (idx === state.stageIndex && route === 'elite' && base.type !== 'boss' && base.type !== 'elite') {
+    return { ...base, type: 'elite', stones: base.stones + 20,
+             count: Math.max(2, base.count || 2), routeElite: true };
+  }
+  return base;
 }
 function totalStages() { return MODES[currentMode()].stages; }
 function isFinalStage() {
@@ -440,7 +450,7 @@ function newRun(mode) {
 
     drawPile: [], hand: [], discardPile: [],
 
-    enemies: [], relics: [], routeChoice: 'std', heroAtkCount: 0,
+    enemies: [], relics: [], routeChoice: 'std', battleRoute: 'std', heroAtkCount: 0,
 
     battleActive: false, waveCleared: false, burnTickTimer: 0,
 
@@ -741,11 +751,18 @@ function startBattle() {
 
   state.heroPoison = 0; state.heroCurseTimer = 0;
 
+  const isEliteEnc = enc.type === 'elite';
+
   state.enemies = pickEncounterEnemies(enc, Math.min(state.stageIndex, 8)).map((ek, idx) => {
 
     const a = ENEMY_ARCHETYPES[ek];
 
-    const maxHp = Math.round(a.hp * (a.kind === 'boss' && currentMode() === 'scenario'
+    // Elite lead gets the full multiplier; escorts are buffed too, so an
+    // elite stage is visibly harder than a normal stage at the same index.
+    const eliteHp = isEliteEnc ? (a.role === 'elite' ? BALANCE.eliteHpMult : BALANCE.escortHpMult) : 1;
+    const eliteAtk = isEliteEnc ? (a.role === 'elite' ? BALANCE.eliteAtkMult : BALANCE.escortAtkMult) : 1;
+
+    const maxHp = Math.round(a.hp * eliteHp * (a.kind === 'boss' && currentMode() === 'scenario'
       ? 1 + state.stageIndex * BALANCE.bossHpScale : hpScale));
 
     // Tight, consistent melee distance relative to the hero across all screen widths
@@ -766,10 +783,15 @@ function startBattle() {
 
       maxHp, hp: maxHp,
 
-      atk: Math.round(a.atk * (a.kind === 'boss' && currentMode() === 'scenario'
+      atk: Math.round(a.atk * eliteAtk * (a.kind === 'boss' && currentMode() === 'scenario'
         ? 1 + state.stageIndex * BALANCE.bossAtkScale : atkScale)),
 
-      aspd: a.aspd, def: a.def, size: a.size,
+      aspd: +(a.aspd * (isEliteEnc && a.role === 'elite' ? BALANCE.eliteAspdMult : 1)).toFixed(3),
+      def: a.def + (isEliteEnc && a.role === 'elite' ? BALANCE.eliteDefBonus : 0),
+      size: a.size * (isEliteEnc && a.role === 'elite' ? 1.12 : 1),
+      critChance: (BALANCE.enemyCritChance[a.role] || BALANCE.enemyCritChance.normal) +
+        (a.behavior === 'swift' ? 0.05 : 0),
+      isEliteLead: isEliteEnc && a.role === 'elite',
 
       xPos: spawnX, stopOffset,
 
@@ -852,6 +874,7 @@ function drawCards(count) {
 }
 
 function paidDrawCost() {
+  if (hasRelic('windbell') && !(state.paidDrawsThisBattle > 0)) return 0;
   const base = BALANCE.drawCostBase + (state.paidDrawsThisBattle || 0) * BALANCE.drawCostStep;
   return base * (currentAbyssRule().paidDrawMult || 1);
 }
@@ -981,9 +1004,10 @@ function applyTemporaryCard(def) {
     const target = getAliveEnemies()[0];
     if (target) dealDamageToEnemy(target, value, false);
   } else if (type === 'heal') {
+    if (hasRelic('souljar')) value = Math.round(value * 1.5);
     const healed = Math.min(value, state.stats.maxHp - state.hp);
     state.hp += healed;
-    spawnFloater(pos.x, pos.y - 58, `♥ +${Math.round(healed)}`, '#8ef2cb', 12, true);
+    spawnFloater(pos.x, pos.y - 84, `♥ +${Math.round(healed)}`, '#5df0a0', 17, true, 'heal');
   } else if (type === 'shield') {
     state.shield += value;
     spawnFloater(pos.x, pos.y - 58, `🛡 +${value}`, '#a8d1f5', 12, true);
@@ -1048,14 +1072,14 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
   const ep0 = getEnemyPos(enemy);
 
   if (enemy.behavior === 'evasive' && !isSweep && Math.random() < 0.18) {
-    spawnFloater(ep0.x, ep0.y - 44 * enemy.size, T().dodgeWord, '#8ef2cb', 12, true);
+    spawnFloater(ep0.x, enemyHeadY(enemy), T().dodgeWord, '#8ef2cb', 14, true);
     return;
   }
 
   if (enemy.shieldHp > 0) {
     const absorbed = Math.min(enemy.shieldHp, amount);
     enemy.shieldHp -= absorbed; amount -= absorbed;
-    spawnFloater(ep0.x + 16, ep0.y - 52 * enemy.size, `🛡-${absorbed}`, '#a8d1f5', 11);
+    spawnFloater(ep0.x + 18, enemyHeadY(enemy) + 16, `🛡-${absorbed}`, '#a8d1f5', 13);
     if (amount <= 0) { enemy.hurt = 0.6; return; }
   }
 
@@ -1076,7 +1100,9 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
 
   spawnDustPuffs(ep.x, ep.y, isCrit ? 5 : 3);
 
-  spawnFloater(ep.x + (Math.random() * 14 - 7), ep.y - 38 * enemy.size, isCrit ? `★${amount}!` : `${amount}`, isCrit ? '#ffdf6b' : '#ffffff', isCrit ? 19 : 13, isCrit);
+  spawnFloater(ep.x + (Math.random() * 16 - 8), enemyHeadY(enemy),
+    isCrit ? `★${T().critWord} ${amount}!` : `-${amount}`,
+    isCrit ? '#ffe14d' : '#ffffff', isCrit ? 24 : 16, isCrit, isCrit ? 'crit' : 'dmg');
 
   spawnBurst(ep.x, hitY, isCrit ? '#ffe394' : '#fff8e8', isCrit ? 15 : 8);
 
@@ -1134,15 +1160,20 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
 
     healHero(healAmt);
 
-    const hpPos = getHeroPos(); spawnFloater(hpPos.x - 16, hpPos.y - 40, `+${healAmt}`, '#6df0a8', 10.5);
+    const hpPos = getHeroPos();
+    spawnFloater(hpPos.x - 14, hpPos.y - 84, `♥ +${healAmt}`, '#5df0a0', 15, true, 'heal');
 
   }
 
-  if (isCrit && hasRelic('dagger') && state.hp < state.stats.maxHp) state.hp = Math.min(state.stats.maxHp, state.hp + 3);
+  if (isCrit && hasRelic('dagger') && state.hp < state.stats.maxHp) {
+    state.hp = Math.min(state.stats.maxHp, state.hp + 3);
+    const hpPos2 = getHeroPos();
+    spawnFloater(hpPos2.x + 20, hpPos2.y - 96, '♥ +3', '#5df0a0', 14, true, 'heal');
+  }
 
   if (enemy.behavior === 'thorns' && enemy.hp > 0) {
     state.hp = Math.max(1, state.hp - 3);
-    spawnFloater(getHeroPos().x, getHeroPos().y - 58, '-3 🌵', '#ff8a96', 11);
+    spawnFloater(getHeroPos().x, getHeroPos().y - 80, '-3 🌵', '#ff8a96', 14, false, 'dmg');
   }
 
   if (enemy.hp <= 0) {
@@ -1153,7 +1184,7 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
       enemy.rewardClaimed = true;
       state.stones += enemy.reward || 0;
       document.getElementById('battle-stones').textContent = state.stones;
-      spawnFloater(ep.x, ep.y - 64 * enemy.size, `+${enemy.reward || 0} ◆`, '#ffe394', 12, true);
+      spawnFloater(ep.x, enemyHeadY(enemy) - 22, `+${enemy.reward || 0} ◆`, '#ffe394', 14, true);
     }
 
     AudioEngine.playEnemyDefeat();
@@ -1219,7 +1250,7 @@ function resolveEnemyAttack(enemy) {
 
     spawnDustPuffs(hpPos.x, hpPos.y, 4);
 
-    spawnFloater(hpPos.x - 8, hpPos.y - 48, T().dodgeWord, '#8ef2cb', 13, true);
+    spawnFloater(hpPos.x - 8, hpPos.y - 84, T().dodgeWord, '#8ef2cb', 15, true);
 
     AudioEngine.playDodge();
 
@@ -1227,7 +1258,7 @@ function resolveEnemyAttack(enemy) {
 
       const counterDmg = Math.max(1, Math.round(state.stats.atk * 0.8));
 
-      spawnFloater(hpPos.x + 10, hpPos.y - 62, T().counterWord, '#ffe07d', 10.5);
+      spawnFloater(hpPos.x + 12, hpPos.y - 100, T().counterWord, '#ffe07d', 13, true);
 
       dealDamageToEnemy(enemy, counterDmg, false, 0, 0, false);
 
@@ -1240,7 +1271,11 @@ function resolveEnemyAttack(enemy) {
   }
 
   enemy.attackCount = (enemy.attackCount || 0) + 1;
-  let behaviorMult = 1;
+  // Enemies crit too: normal 8%, elite 18%, boss 15% (swift +5%p),
+  // for 1.6x damage, shown as an emphasized crit number over the hero.
+  const enemyCrit = Math.random() < (enemy.critChance ??
+    (BALANCE.enemyCritChance[enemy.role] || BALANCE.enemyCritChance.normal));
+  let behaviorMult = enemyCrit ? BALANCE.enemyCritMult : 1;
   if (enemy.behavior === 'burst' && enemy.attackCount % 3 === 0) behaviorMult = 1.8;
   if (enemy.behavior === 'enrage' && enemy.hp <= enemy.maxHp * 0.35) behaviorMult *= 1.45;
   behaviorMult *= battleEnrageMult();
@@ -1262,7 +1297,9 @@ function resolveEnemyAttack(enemy) {
 
     auraRings.push({ x: hpPos.x, y: hpPos.y - 20, r: 12, maxR: 32, color: '#ebd45c', life: 0.9 });
 
-    spawnFloater(hpPos.x + 14, hpPos.y - 44, `${T().blockWord} -${abs}`, '#ebd45c', 10.5);
+    spawnFloater(hpPos.x + 16, hpPos.y - 66,
+      enemyCrit ? `★${T().critWord} ${T().blockWord} -${abs}` : `${T().blockWord} -${abs}`,
+      enemyCrit ? '#ffe14d' : '#ebd45c', enemyCrit ? 16 : 12.5, enemyCrit, enemyCrit ? 'crit' : '');
 
   }
 
@@ -1282,15 +1319,23 @@ function resolveEnemyAttack(enemy) {
 
     const isHeavy = enemy.role === 'boss' || enemy.behavior === 'heavy';
 
-    hitShake = Math.min(9, hitShake + (isHeavy ? 6.5 : 3.8));
+    hitShake = Math.min(11, hitShake + (enemyCrit ? 8.5 : isHeavy ? 6.5 : 3.8));
 
     shakeDirX = -1; shakeDirY = 0.25;
 
-    if (isHeavy) { hitStop = 0.04; noirVignette = Math.min(0.62, noirVignette + 0.42); }
+    if (enemyCrit || isHeavy) {
+      hitStop = enemyCrit ? 0.06 : 0.04;
+      noirVignette = Math.min(0.72, noirVignette + (enemyCrit ? 0.55 : 0.42));
+    }
 
-    impactBursts.push({ x: hpPos.x + 4, y: hpPos.y - 20, r: isHeavy ? 17 : 10, color: '#ff8a96', tint: '#ff4252', rays: 6, life: 0.85 });
+    impactBursts.push({ x: hpPos.x + 4, y: hpPos.y - 24, r: enemyCrit ? 24 : isHeavy ? 17 : 11,
+                        color: enemyCrit ? '#ffe14d' : '#ff8a96', tint: '#ff4252',
+                        rays: enemyCrit ? 10 : 6, life: 0.9 });
 
-    spawnFloater(hpPos.x - 10, hpPos.y - 40, `-${rem}`, '#ff6b7a', isHeavy ? 15 : 12.5);
+    spawnFloater(hpPos.x + (Math.random() * 14 - 7), hpPos.y - 84,
+      enemyCrit ? `★${T().critWord} -${rem}!` : `-${rem}`,
+      enemyCrit ? '#ff4757' : '#ff7b8a', enemyCrit ? 25 : 16,
+      enemyCrit, enemyCrit ? 'crit' : 'dmg');
 
     AudioEngine.playThud();
 
@@ -1300,7 +1345,12 @@ function resolveEnemyAttack(enemy) {
 
   if (!enemy.dead && rem > 0) {
     if (enemy.behavior === 'venom') state.heroPoison = Math.min(12, (state.heroPoison || 0) + 2);
-    if (enemy.behavior === 'drain') enemy.hp = Math.min(enemy.maxHp, enemy.hp + Math.max(2, Math.round(rem * 0.6)));
+    if (enemy.behavior === 'drain') {
+      const drained = Math.min(enemy.maxHp - enemy.hp, Math.max(2, Math.round(rem * 0.6)));
+      enemy.hp += drained;
+      if (drained > 0) spawnFloater(getEnemyPos(enemy).x + 18, enemyHeadY(enemy) + 18,
+        `♥ +${Math.round(drained)}`, '#5df0a0', 14, true, 'heal');
+    }
     if (enemy.behavior === 'siphon') state.ki = Math.max(0, state.ki - 0.7);
     if (enemy.behavior === 'curse') state.heroCurseTimer = 3;
   }
@@ -1400,7 +1450,7 @@ function battleLoop(ts) {
 
       const prevFloor = Math.floor(state.ki);
 
-      state.ki = Math.min(state.maxKi, state.ki + state.kiRegen * (hasRelic('lantern') ? 1.22 : 1.0) * dt);
+      state.ki = Math.min(state.maxKi, state.ki + state.kiRegen * (hasRelic('lantern') ? 1.28 : 1.0) * dt);
 
       if (Math.floor(state.ki) !== prevFloor) renderHand();
 
@@ -1420,7 +1470,7 @@ function battleLoop(ts) {
 
           const pierce = state.stats.atk >= 30 && state.heroAtkCount % 3 === 0;
 
-          const isCrit = Math.random() * 100 < Math.min(100, state.stats.crit);
+          const isCrit = Math.random() * 100 < Math.min(100, state.stats.crit + (hasRelic('feather') ? 8 : 0));
 
           const rawAtk = state.stats.atk * (currentAbyssRule().heroAtkMult || 1) * (pierce ? 1.4 : 1.0) * (isCrit ? (1.75 + state.critDmgBonus) : 1.0);
 
@@ -1491,13 +1541,17 @@ function battleLoop(ts) {
 
         if (state.heroPoison > 0) {
           state.hp = Math.max(0, state.hp - state.heroPoison);
-          spawnFloater(getHeroPos().x, getHeroPos().y - 62, `☠-${state.heroPoison}`, '#b6f09c', 12);
+          spawnFloater(getHeroPos().x, getHeroPos().y - 84, `☠-${state.heroPoison}`, '#b6f09c', 15, false, 'dmg');
           state.heroPoison = Math.max(0, state.heroPoison - 1);
         }
 
         getAliveEnemies().forEach(e => {
 
-          if (e.behavior === 'regen' && e.hp > 0) e.hp = Math.min(e.maxHp, e.hp + Math.max(2, Math.round(e.maxHp * 0.015)));
+          if (e.behavior === 'regen' && e.hp > 0 && e.hp < e.maxHp) {
+            const regen = Math.min(e.maxHp - e.hp, Math.max(2, Math.round(e.maxHp * 0.015)));
+            e.hp += regen;
+            spawnFloater(getEnemyPos(e).x + 18, enemyHeadY(e) + 18, `♥ +${Math.round(regen)}`, '#5df0a0', 13, true, 'heal');
+          }
 
           if (e.burn > 0) {
 
@@ -1507,7 +1561,7 @@ function battleLoop(ts) {
 
             const ep = getEnemyPos(e);
 
-            spawnFloater(ep.x, ep.y - 36 * e.size, `${bd}`, '#ff944d', 14);
+            spawnFloater(ep.x, enemyHeadY(e), `🔥-${bd}`, '#ff944d', 16, false, 'dmg');
 
             if (e.hp <= 0) { e.dead = true; e.deathTimer = DEATH_DUR; if (!e.rewardClaimed) { e.rewardClaimed = true; state.stones += e.reward || 0; } AudioEngine.playEnemyDefeat(); spawnBurst(ep.x, ep.y - 20, '#ff944d', 16); }
 
@@ -1617,7 +1671,18 @@ function getEnemyPos(e) {
 
 }
 
-function spawnFloater(x, y, text, color, size = 13, pop = false) { floaters.push({ x, y, text, color, size, life: 1.0, vy: pop ? -56 : -44, pop }); }
+function spawnFloater(x, y, text, color, size = 13, pop = false, kind = '') {
+  // kind: 'crit' | 'heal' | 'dmg' — crits/heals live longer and pop harder
+  // so they read above the character instead of blending into the sprite.
+  const life = kind === 'crit' ? 1.35 : kind === 'heal' ? 1.2 : 1.0;
+  floaters.push({ x, y, text, color, size, life, maxLife: life,
+                  vy: kind === 'crit' ? -64 : pop ? -56 : -46, pop: pop || !!kind, kind });
+}
+function enemyHeadY(enemy) {
+  const ep = getEnemyPos(enemy);
+  const lift = enemy.role === 'boss' ? 158 : enemy.role === 'elite' ? 124 : 96;
+  return ep.y - lift * (enemy.size || 1);
+}
 
 function spawnBurst(x, y, color, count = 10) {
 
@@ -2449,7 +2514,7 @@ function drawEnemy(ctx, e, x, y, t) {
     if (e.dead) return;
     // HP bar cleanly positioned above sprite
 
-    const barW = e.role === 'boss' ? 84 : 44;
+    const barW = e.role === 'boss' ? 84 : e.role === 'elite' ? 64 : 44;
 
     const barY = y + offY - baseH - 7;
 
@@ -2457,8 +2522,11 @@ function drawEnemy(ctx, e, x, y, t) {
 
     ctx.fillStyle = '#e8566d'; ctx.beginPath(); ctx.roundRect(x - barW * 0.5 + 1, barY + 1, (barW - 2) * (e.hp / e.maxHp), 3, 1.5); ctx.fill();
     if (e.shieldHp > 0) { ctx.fillStyle = '#7cc7ff'; ctx.fillRect(x - barW * 0.5, barY - 3, barW * Math.min(1, e.shieldHp / (e.maxHp * 0.22)), 2); }
-    ctx.font = '700 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.fillText(e.bossNo ? T().bossName(e.bossNo) : (T().enemies[e.kind] || e.kind), x, barY - 6);
+    ctx.font = e.role === 'elite' ? '900 12px sans-serif' : '700 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = e.role === 'elite' ? '#ffb03a' : 'rgba(255,255,255,0.92)';
+    const nameText = e.bossNo ? T().bossName(e.bossNo) : (T().enemies[e.kind] || e.kind);
+    ctx.fillText(e.role === 'elite' ? `★${T().tags.elite} ${nameText}` : nameText, x, barY - 6);
 
     return;
 
@@ -2902,17 +2970,23 @@ function drawBattleCanvas() {
 
   floaters.forEach(f => {
 
-    const popScale = f.pop && f.life > 0.72 ? 1 + (f.life - 0.72) * 1.15 : 1;
+    const lifeRatio = f.life / (f.maxLife || 1);
+    const popScale = f.pop && lifeRatio > 0.72
+      ? 1 + (lifeRatio - 0.72) * (f.kind === 'crit' ? 2.4 : 1.15) : 1;
 
     bCtx.save();
 
-    bCtx.globalAlpha = Math.max(0, f.life);
+    bCtx.globalAlpha = Math.max(0, Math.min(1, f.life));
 
     bCtx.translate(f.x, f.y); bCtx.scale(popScale, popScale);
 
     bCtx.font = `900 ${f.size}px sans-serif`; bCtx.textAlign = 'center';
 
-    bCtx.strokeStyle = 'rgba(10,14,20,0.9)'; bCtx.lineWidth = 3; bCtx.lineJoin = 'round';
+    if (f.kind === 'crit') { bCtx.shadowColor = 'rgba(255,64,80,0.95)'; bCtx.shadowBlur = 14; }
+    else if (f.kind === 'heal') { bCtx.shadowColor = 'rgba(46,230,140,0.9)'; bCtx.shadowBlur = 10; }
+
+    bCtx.strokeStyle = f.kind === 'crit' ? 'rgba(90,4,18,0.95)' : 'rgba(10,14,20,0.9)';
+    bCtx.lineWidth = f.kind === 'crit' ? 5 : 3.5; bCtx.lineJoin = 'round';
 
     bCtx.strokeText(f.text, 0, 0); bCtx.fillStyle = f.color; bCtx.fillText(f.text, 0, 0);
 
@@ -3023,7 +3097,13 @@ function enterPrepPhase() {
 
   state.healUsed = false;
 
-  if (cleared.type === 'elite') { state.relicChoices = shuffle(RELIC_DEFS.filter(r => !hasRelic(r.id))).slice(0, 2); state.relicTaken = false; }
+  state.battleRoute = 'std';
+
+  if (cleared.type === 'elite') {
+    state.relicChoices = shuffle(RELIC_DEFS.filter(r => !hasRelic(r.id))).slice(0, 2);
+    state.relicTaken = state.relicChoices.length === 0;
+    if (state.relicTaken) state.stones += 40; // every relic already owned
+  }
 
   else { state.relicChoices = []; state.relicTaken = true; }
 
@@ -3202,7 +3282,7 @@ function renderPrep() {
 
       bodyEl.innerHTML = `<div class="story-choices">` + ev.choices.slice(0, 2).map((ch, i) => {
 
-        const ok = !(state.storyStageKey === 5 && i === 2) || (state.stones >= 20 && RELIC_DEFS.some(r => !hasRelic(r.id)));
+        const ok = true;
 
         return `<button class="story-choice-btn" data-story-idx="${i}" ${ok ? '' : 'disabled'}>
 
@@ -3320,9 +3400,9 @@ function renderPrep() {
 
     if (cardRewardSec) cardRewardSec.style.display = hasCardReward ? 'block' : 'none';
 
-    document.getElementById('sec-story').style.display = (!hasCardReward && hasStory) ? 'block' : 'none';
+    document.getElementById('sec-relic').style.display = (!hasCardReward && hasRelic) ? 'block' : 'none';
 
-    document.getElementById('sec-relic').style.display = (!hasCardReward && !hasStory && hasRelic) ? 'block' : 'none';
+    document.getElementById('sec-story').style.display = (!hasCardReward && !hasRelic && hasStory) ? 'block' : 'none';
 
 
   } else {
@@ -3623,15 +3703,7 @@ document.getElementById('btn-next-battle').addEventListener('click', () => {
 
   AudioEngine.init();
 
-  if (currentMode() === 'scenario' && state.stageIndex < ENCOUNTERS.length - 1) {
-
-    if (state.routeChoice === 'elite') {
-
-      state.stones += 20;
-
-    }
-
-  }
+  state.battleRoute = state.routeChoice || 'std';
 
   startBattle();
 

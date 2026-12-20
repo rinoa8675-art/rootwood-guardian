@@ -28,10 +28,17 @@ const makeCard = defId => ({ uid: uid++, defId });
 function battle(st, stage) {
   const enc = ENCOUNTERS[stage];
   const hpScale = 1 + stage * B.enemyHpScale, atkScale = 1 + stage * B.enemyAtkScale;
+  const isElite = enc.type === 'elite';
   const enemies = pickEncounterEnemies(enc, stage).map(kind => {
     const a = ENEMY_ARCHETYPES[kind];
-    const maxHp = Math.round(a.hp * (a.kind === 'boss' ? 1 + stage * B.bossHpScale : hpScale));
-    return { ...a, maxHp, hp: maxHp, atk: Math.round(a.atk * (a.kind === 'boss' ? 1 + stage * B.bossAtkScale : atkScale)),
+    const eliteHp = isElite ? (a.role === 'elite' ? B.eliteHpMult : B.escortHpMult) : 1;
+    const eliteAtk = isElite ? (a.role === 'elite' ? B.eliteAtkMult : B.escortAtkMult) : 1;
+    const maxHp = Math.round(a.hp * eliteHp * (a.kind === 'boss' ? 1 + stage * B.bossHpScale : hpScale));
+    return { ...a, maxHp, hp: maxHp,
+      atk: Math.round(a.atk * eliteAtk * (a.kind === 'boss' ? 1 + stage * B.bossAtkScale : atkScale)),
+      aspd: a.aspd * (isElite && a.role === 'elite' ? B.eliteAspdMult : 1),
+      def: a.def + (isElite && a.role === 'elite' ? B.eliteDefBonus : 0),
+      critChance: (B.enemyCritChance[a.role] || B.enemyCritChance.normal) + (a.behavior === 'swift' ? 0.05 : 0),
       shieldHp: a.behavior === 'shield' ? Math.round(maxHp * 0.22) : 0,
       atkTimer: Math.random() * 0.35, burn: 0, attackCount: 0, dead: false, march: 1.2 };
   });
@@ -124,7 +131,7 @@ function battle(st, stage) {
         e.atkTimer -= 1; e.attackCount++;
         const dodge = Math.min(35, Math.round(6 + Math.max(0, st.stats.aspd - 1) * 14));
         if (Math.random() * 100 < dodge) continue;
-        let mult = 1;
+        let mult = Math.random() < (e.critChance || 0) ? B.enemyCritMult : 1; // enemy crits
         if (e.behavior === 'burst' && e.attackCount % 3 === 0) mult = 1.8;
         if (e.behavior === 'enrage' && e.hp <= e.maxHp * 0.35) mult *= 1.45;
         if (t > B.enrageStartSec) mult *= 1 + Math.min(B.enrageCap, (t - B.enrageStartSec) * B.enragePerSec);

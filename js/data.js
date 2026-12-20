@@ -159,7 +159,19 @@ const BALANCE = {
   growthFullCards: 3,
   growthLateMult: 0.35,
   drawCostBase: 5,
-  drawCostStep: 5
+  drawCostStep: 5,
+  // Elite encounters must feel different, not just pay more: the elite lead
+  // (and its escorts) get real stat multipliers, faster attacks, extra
+  // defense and a much higher crit chance. Enemy crits exist for every
+  // role; elites/bosses crit far more often and hit 1.6x on a crit.
+  eliteHpMult: 1.18,
+  eliteAtkMult: 1.12,
+  eliteAspdMult: 1.1,
+  eliteDefBonus: 1,
+  escortHpMult: 1.08,
+  escortAtkMult: 1.05,
+  enemyCritChance: { normal: 0.05, tank: 0.04, elite: 0.12, boss: 0.10 },
+  enemyCritMult: 1.5
 };
 const DECK_MIN_SIZE = 5;      // removal cannot shrink the deck below this
 const CARD_REMOVE_COST = 15;  // stones to remove one card in prep
@@ -234,13 +246,13 @@ const RELIC_DEFS = [
 
   { id: 'heartwood', icon: '🪵' },
 
-  { id: 'feather', icon: '🪶', onAcquire: s => { s.stones += 25; } },
+  { id: 'feather', icon: '🪶' },   // +8%p hero crit chance (game.js)
 
-  { id: 'souljar', icon: '🫙', onAcquire: s => { s.hp = Math.min(s.stats.maxHp, s.hp + 30); } },
+  { id: 'souljar', icon: '🫙' },   // heal cards restore +50% (game.js)
 
-  { id: 'windbell', icon: '🎐', onAcquire: s => { s.stones += 20; } },
+  { id: 'windbell', icon: '🎐' },  // first paid draw each battle is free
 
-  { id: 'dagger', icon: '🌙', onAcquire: s => { s.hp = Math.min(s.stats.maxHp, s.hp + 20); } },
+  { id: 'dagger', icon: '🌙' },
 
   { id: 'ember', icon: '🕯️' },
 
@@ -362,11 +374,18 @@ function applyStoryChoice(stageIdx, choiceIdx) {
 
   const ch = ev.choices[choiceIdx];
 
+  // Every story choice is a different kind of reward (stones vs relic vs
+  // heal) so the pick is a real decision. No choice grants permanent
+  // stats: permanent growth comes from cards only.
   if (stageIdx === 2) {
 
     if (choiceIdx === 0) { s.stones += 35; return ch.r(); }
 
-    s.stats.atk += 6; s.grown.atk += 6; return ch.r();
+    const pool = RELIC_DEFS.filter(r => !hasRelic(r.id));
+    if (!pool.length) { s.stones += 40; return ch.r('💎40'); }
+    const relic = pool[Math.floor(Math.random() * pool.length)];
+    s.relics.push(relic);
+    return ch.r(`${relic.icon} ${T().relics[relic.id].name}`);
 
   }
 

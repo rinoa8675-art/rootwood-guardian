@@ -168,11 +168,11 @@ const I18N = {
 
     routeTitle: { std: '⚔ 표준 진행', elite: '★ 정예 도전', shrine: '🏮 제단 휴식' },
 
-    routeDesc: { std: '균형 잡힌 전투 · 기본 영혼석', elite: '강화 적 · +20 영혼석 + 유물', shrine: '체력 30% 회복 + 12 영혼석' },
+    routeDesc: { std: '균형 잡힌 전투 · 기본 영혼석', elite: '정예+호위 · 체력+18% 공격+12% · 유물 선택 + 영혼석+20', shrine: '체력 30% 회복 + 12 영혼석' },
 
-    tactics: { swarm: '다수 돌진 웨이브', tank: '고방어 · 장기전', heavy: '묵직한 강타 주의', elite: '정예 · 유물 보상', boss: '보스: 고체력 · 연타' },
+    tactics: { swarm: '다수 돌진 웨이브', tank: '고방어 · 장기전', heavy: '묵직한 강타 주의', elite: '정예 · 체력/공격 대폭 강화 · 치명타 주의 · 유물 보상', boss: '보스: 고체력 · 연타' },
 
-    counterWord: '반격!',
+    counterWord: '반격!', critWord: '치명타',
 
     rarity: { common: '일반', rare: '희귀', epic: '영웅', legendary: '전설' },
 
@@ -261,13 +261,13 @@ const I18N = {
 
       heartwood: { name: '고목의 심장', desc: '전투 시작 시 보호막 +28 획득' },
 
-      feather:   { name: '붉은 깃털', desc: '즉시 영혼석 +25' },
+      feather:   { name: '붉은 깃털', desc: '치명타 확률 +8%p' },
 
-      souljar:   { name: '혼불 항아리', desc: '즉시 체력 +30 회복' },
+      souljar:   { name: '혼불 항아리', desc: '회복 카드 회복량 +50%' },
 
-      windbell:  { name: '바람의 방울', desc: '즉시 영혼석 +20' },
+      windbell:  { name: '바람의 방울', desc: '전투마다 첫 유료 뽑기 무료' },
 
-      dagger:    { name: '피의 비수', desc: '즉시 체력 +20 회복, 치명타 시 체력 +3 회복' },
+      dagger:    { name: '피의 비수', desc: '치명타 시 체력 +3 회복' },
 
       ember:     { name: '불씨의 부적', desc: '화상 피해 +50%, 전투 시작 시 화상 4 부여' },
 
@@ -287,9 +287,7 @@ const I18N = {
 
           { l: '불씨를 거둔다', e: '영혼석 +35 획득', r: () => '석등 속에서 맑은 영혼석 35개를 건져 올렸다.' },
 
-          { l: '등불에 손을 얹는다', e: '영혼석 +25', r: () => '푸른 잔향이 영혼석으로 맺혔다. (영혼석 +25)' },
-
-          { l: '조용히 기를 가다듬는다', e: '최대 체력 +12 · 체력 30% 회복', r: () => '숨결이 맑아지며 최대 체력이 +12 늘고 상처가 아물었다.' }
+          { l: '등불에 손을 얹는다', e: '무작위 유물 1개 획득', r: n => `푸른 잔향이 유물 「${n}」으로 맺혔다!` }
 
         ]
 
@@ -305,9 +303,7 @@ const I18N = {
 
           { l: '수액을 마신다', e: '체력 -18 · 영혼석 +45', r: () => '타오르는 기운이 영혼석으로 굳었다. (영혼석 +45)' },
 
-          { l: '병에 담아 정화한다', e: '체력 +40 회복', r: () => '맑은 이슬로 변한 수액이 상처를 감싼다. (체력 +40)' },
-
-          { l: '샘가에 영혼석을 바친다', e: '영혼석 -20 · 무작위 유물 1개 획득', r: n => `샘물이 갈라지며 유물 「${n}」이(가) 떠올랐다!` }
+          { l: '병에 담아 정화한다', e: '체력 +40 회복', r: () => '맑은 이슬로 변한 수액이 상처를 감싼다. (체력 +40)' }
 
         ]
 
@@ -323,9 +319,7 @@ const I18N = {
 
           { l: '검붉은 가시를 베어낸다', e: '영혼석 +50', r: () => '베어낸 가시가 영혼석으로 흩어졌다. (영혼석 +50)' },
 
-          { l: '뿌리의 온기를 품는다', e: '체력 완전 회복', r: () => '오래된 숲의 온기가 온몸을 가득 채웠다.' },
-
-          { l: '기억의 불씨를 해방한다', e: '공격 +12 · 합성 지원 카드 1장', r: (n, st) => `기억이 「${n} ${st}」 카드로 피어났다. (공격 +12)` }
+          { l: '뿌리의 온기를 품는다', e: '체력 완전 회복', r: () => '오래된 숲의 온기가 온몸을 가득 채웠다.' }
 
         ]
 
@@ -499,11 +493,11 @@ const I18N = {
 
     routeTitle: { std: '⚔ Standard Path', elite: '★ Elite Trial', shrine: '🏮 Shrine Rest' },
 
-    routeDesc: { std: 'Balanced fight · Base Stones', elite: 'Tougher foe · +20 Stones & Relic', shrine: 'Heal 30% HP + 12 Stones' },
+    routeDesc: { std: 'Balanced fight · Base Stones', elite: 'Elite+escort · HP+18% ATK+12% · Relic pick +20 Stones', shrine: 'Heal 30% HP + 12 Stones' },
 
-    tactics: { swarm: 'Fast Swarm Wave', tank: 'High Armor Foe', heavy: 'Heavy Hits Ahead', elite: 'Elite · Relic Drop', boss: 'Boss: High HP · Combo' },
+    tactics: { swarm: 'Fast Swarm Wave', tank: 'High Armor Foe', heavy: 'Heavy Hits Ahead', elite: 'Elite · Much tougher · Watch crits · Relic reward', boss: 'Boss: High HP · Combo' },
 
-    counterWord: 'COUNTER!',
+    counterWord: 'COUNTER!', critWord: 'CRIT',
 
     rarity: { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' },
 
@@ -588,17 +582,17 @@ const I18N = {
 
     relics: {
 
-      lantern:   { name: 'Jade Lantern', desc: 'Ki regeneration speed +22% in battle' },
+      lantern:   { name: 'Jade Lantern', desc: 'Ki regeneration speed +28% in battle' },
 
       heartwood: { name: 'Heartwood Core', desc: 'Start each battle with Shield +28' },
 
-      feather:   { name: 'Crimson Plume', desc: 'Instant Soul Stones +25' },
+      feather:   { name: 'Crimson Plume', desc: 'Crit chance +8%p' },
 
-      souljar:   { name: 'Spirit Jar', desc: 'Instant heal 30 HP' },
+      souljar:   { name: 'Spirit Jar', desc: 'Heal cards restore +50%' },
 
-      windbell:  { name: 'Wind Chime', desc: 'Instant Soul Stones +20' },
+      windbell:  { name: 'Wind Chime', desc: 'First paid draw each battle is free' },
 
-      dagger:    { name: 'Night Fang', desc: 'Instant heal 20 HP; crits heal 3 HP' },
+      dagger:    { name: 'Night Fang', desc: 'Crits heal 3 HP' },
 
       ember:     { name: 'Ember Charm', desc: 'Burn DMG +50%; apply 4 Burn at start' },
 
@@ -618,9 +612,7 @@ const I18N = {
 
           { l: 'Gather the embers', e: 'Gain 35 Soul Stones', r: () => 'You gathered 35 luminous Soul Stones.' },
 
-          { l: 'Touch the lantern', e: 'Soul Stones +25', r: () => 'The blue echo crystallized. (Soul Stones +25)' },
-
-          { l: 'Calm your breath', e: 'Max HP +12 · Heal 30%', r: () => 'Your spirit steadied: Max HP +12 and wounds mended.' }
+          { l: 'Touch the lantern', e: 'Gain a random relic', r: n => `The blue echo crystallized into the relic ${n}!` }
 
         ]
 
@@ -636,9 +628,7 @@ const I18N = {
 
           { l: 'Drink the sap', e: 'HP -18 · Soul Stones +45', r: () => 'Fierce warmth crystallized. (Soul Stones +45)' },
 
-          { l: 'Purify in a vial', e: 'Heal 40 HP', r: () => 'Clear dew mends your wounds. (HP +40)' },
-
-          { l: 'Offer Soul Stones', e: 'Stones -20 · Random Relic', r: n => `The spring bestowed the relic ${n}!` }
+          { l: 'Purify in a vial', e: 'Heal 40 HP', r: () => 'Clear dew mends your wounds. (HP +40)' }
 
         ]
 
@@ -652,11 +642,9 @@ const I18N = {
 
         choices: [
 
-          { l: 'Cut the dark thorns', e: 'Perm ATK +10 · ASPD +0.16', r: () => 'Your resolve sharpens (ATK +10, ASPD +0.16).' },
+          { l: 'Cut the dark thorns', e: 'Gain 50 Soul Stones', r: () => 'The severed thorns scatter into Soul Stones. (+50)' },
 
-          { l: 'Embrace the root warmth', e: 'Full Heal · DEF +6, HP +30', r: () => 'Ancient warmth restores you completely.' },
-
-          { l: 'Release the ember memory', e: 'ATK +12 · 1 merge-helper card', r: (n, st) => `Memory forged ${n} ${st} (ATK +12).` }
+          { l: 'Embrace the root warmth', e: 'Full Heal', r: () => 'Ancient warmth restores you completely.' }
 
         ]
 
@@ -830,11 +818,11 @@ const I18N = {
 
     routeTitle: { std: '⚔ 标准路线', elite: '★ 精英挑战', shrine: '🏮 神龛休整' },
 
-    routeDesc: { std: '均衡战斗 · 基础灵石', elite: '强敌 · +20灵石与遗物', shrine: '回复30%生命 + 12灵石' },
+    routeDesc: { std: '均衡战斗 · 基础灵石', elite: '精英+护卫 · 生命+18% 攻击+12% · 遗物选择 +20灵石', shrine: '回复30%生命 + 12灵石' },
 
-    tactics: { swarm: '多敌突袭波次', tank: '高护甲 · 持久战', heavy: '重击预警', elite: '精英 · 遗物奖励', boss: '首领：高血量·连击' },
+    tactics: { swarm: '多敌突袭波次', tank: '高护甲 · 持久战', heavy: '重击预警', elite: '精英 · 大幅强化 · 小心暴击 · 遗物奖励', boss: '首领：高血量·连击' },
 
-    counterWord: '反击!',
+    counterWord: '反击!', critWord: '暴击',
 
     rarity: { common: '普通', rare: '稀有', epic: '史诗', legendary: '传说' },
 
@@ -923,13 +911,13 @@ const I18N = {
 
       heartwood: { name: '古木之心', desc: '每场战斗开始获得护盾 +28' },
 
-      feather:   { name: '赤羽', desc: '立即攻击+6' },
+      feather:   { name: '赤羽', desc: '暴击率 +8%p' },
 
-      souljar:   { name: '魂火瓮', desc: '立即攻击+3、生命上限+10永久提升' },
+      souljar:   { name: '魂火瓮', desc: '回复卡回复量 +50%' },
 
-      windbell:  { name: '风铃', desc: '立即速度+25%' },
+      windbell:  { name: '风铃', desc: '每场战斗第一次付费抽牌免费' },
 
-      dagger:    { name: '夜刃', desc: '立即生命+20，暴击回复3生命' },
+      dagger:    { name: '夜刃', desc: '暴击回复3生命' },
 
       ember:     { name: '余烬符', desc: '灼烧伤害+50%，开局赋予灼烧4' },
 
@@ -949,9 +937,7 @@ const I18N = {
 
           { l: '收集余烬', e: '获得 35 魂石', r: () => '从石灯中拾获了35枚清澈魂石。' },
 
-          { l: '轻触灯笼', e: '永久攻击+6', r: () => '蓝色余响凝于剑尖。（攻击+6）' },
-
-          { l: '静心调息', e: '最大生命+12 · 回复30%', r: () => '气息清朗，最大生命+12并回复了伤势。' }
+          { l: '轻触灯笼', e: '获得随机遗物1个', r: n => `蓝色余响凝成了遗物「${n}」！` }
 
         ]
 
@@ -965,11 +951,9 @@ const I18N = {
 
         choices: [
 
-          { l: '饮下树液', e: '生命-18 · 永久攻击+10', r: () => '炽热灵力贯通经脉。（攻击+10）' },
+          { l: '饮下树液', e: '生命-18 · 灵石+45', r: () => '炽热灵力凝成了灵石。（灵石+45）' },
 
-          { l: '装瓶净化', e: '永久防御+3 · 最大生命+20', r: () => '树液化作清露护体。（防御+3，生命+20）' },
-
-          { l: '献上魂石', e: '魂石-20 · 随机遗物1个', r: n => `泉水涌现出遗物「${n}」！` }
+          { l: '装瓶净化', e: '回复40生命', r: () => '清露化作护体之光。（生命+40）' }
 
         ]
 
@@ -983,11 +967,9 @@ const I18N = {
 
         choices: [
 
-          { l: '斩断黑棘', e: '永久攻击+10 · 攻速+0.16', r: () => '意志如刃般锐利。（攻击+10，攻速+0.16）' },
+          { l: '斩断黑棘', e: '灵石+50', r: () => '斩断的黑棘散作灵石。（灵石+50）' },
 
-          { l: '拥抱根脉余温', e: '回满生命 · 防御+6、生命+30', r: () => '古老的温暖填满了全身。' },
-
-          { l: '释放记忆火种', e: '攻击+12 · 合成辅助卡1张', r: (n, st) => `记忆化为「${n} ${st}」。（攻击+12）` }
+          { l: '拥抱根脉余温', e: '回满生命', r: () => '古老的温暖填满了全身。' }
 
         ]
 
