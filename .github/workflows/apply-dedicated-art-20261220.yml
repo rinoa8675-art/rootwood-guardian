@@ -1,0 +1,32 @@
+name: Apply dedicated art update 20261220
+on:
+  push:
+    paths:
+      - 'rootwood-guardian-dedicated-art.zip'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract update to repository root
+        run: |
+          set -euo pipefail
+          test -f rootwood-guardian-dedicated-art.zip
+          rm -rf /tmp/update
+          mkdir -p /tmp/update
+          unzip -q rootwood-guardian-dedicated-art.zip -d /tmp/update
+          if [ -d /tmp/update/rootwood-guardian ]; then SRC=/tmp/update/rootwood-guardian; else SRC=/tmp/update; fi
+          rsync -a "$SRC"/ ./
+          rm -f rootwood-guardian-dedicated-art.zip
+          rm -rf rootwood-guardian
+          rm -f .github/workflows/apply-dedicated-art-20261220.yml
+      - name: Commit applied update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Apply dedicated art update"
+          git push
