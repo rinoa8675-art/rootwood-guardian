@@ -3123,6 +3123,11 @@ function enterPrepPhase() {
 }
 
 
+function playPrepSound(effect, ...args) {
+  try { AudioEngine.init(); if (effect) AudioEngine[effect](...args); }
+  catch { /* Optional audio must not stop progress. */ }
+}
+
 function renderPrep() {
 
   drawNodeMap();
@@ -3203,7 +3208,7 @@ function renderPrep() {
 
         btn.addEventListener('click', () => {
 
-          AudioEngine.init(); AudioEngine.playCard(1);
+          playPrepSound('playCard', 1);
 
           state.routeChoice = btn.getAttribute('data-route');
 
@@ -3233,10 +3238,10 @@ function renderPrep() {
     skipBtn.textContent = t.cardRewardSkip(CARD_REWARD_SKIP_STONES);
     skipBtn.onclick = () => {
       if (state.cardRewardTaken) return;
-      AudioEngine.init(); pushUndo();
+      pushUndo();
       state.cardRewardTaken = true;
       state.stones += CARD_REWARD_SKIP_STONES;
-      AudioEngine.playCard(1); renderPrep();
+      renderPrep(); playPrepSound('playCard', 1);
     };
     const grid = document.getElementById('card-reward-grid');
     grid.innerHTML = hasCardReward ? state.cardRewardChoices.map((defId, i) => {
@@ -3248,75 +3253,76 @@ function renderPrep() {
         const i = parseInt(el.getAttribute('data-card-reward-idx') || el.getAttribute('data-card-reward-add'), 10);
         const defId = state.cardRewardChoices[i];
         if (!defId || state.cardRewardTaken) return;
-        AudioEngine.init(); pushUndo();
+        pushUndo();
         state.deck.push(makeCard(defId));
         state.cardRewardTaken = true;
-        AudioEngine.playMerge();
+        playPrepSound('playMerge');
         showToast(t.toastCardAdded(t.cards[defId].name));
         renderPrep();
       });
     });
   }
 
-  // Story event
-
+  // Show the awarded result until the player explicitly continues.
   const storySec = document.getElementById('sec-story');
-
-  if (state.storyStageKey && t.story[state.storyStageKey]) {
-
-    const ev = t.story[state.storyStageKey];
-
-    storySec.style.display = 'block';
-
+  const ev = t.story[state.storyStageKey];
+  const bodyEl = document.getElementById('story-body');
+  if (!ev) {
+    bodyEl.replaceChildren();
+  } else {
     document.getElementById('story-title').textContent = ev.title;
-
     document.getElementById('story-vignette').textContent = ev.vignette;
-
-    const bodyEl = document.getElementById('story-body');
-
+    bodyEl.replaceChildren();
     if (state.storyResolvedText) {
-
-      bodyEl.innerHTML = `<div class="story-result">✨ ${state.storyResolvedText}</div>`;
-
+      const result = document.createElement('div');
+      result.className = 'story-result';
+      result.setAttribute('role', 'status');
+      result.textContent = '✨ ' + state.storyResolvedText;
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.className = 'btn-gold story-continue';
+      next.id = 'btn-story-continue';
+      next.textContent = t.storyContinue;
+      next.onclick = () => {
+        if (state.phase !== 'prep' || prepStep !== 'event' || !state.storyResolvedText) return;
+        prepStep = 'hub';
+        prepTab = 'route';
+        renderPrep();
+        const routeScroll = document.querySelector('#prep-step-hub .prep-scroll');
+        if (routeScroll) routeScroll.scrollTop = 0;
+      };
+      bodyEl.append(result, next);
     } else {
-
-      bodyEl.innerHTML = `<div class="story-choices">` + ev.choices.slice(0, 2).map((ch, i) => {
-
-        const ok = true;
-
-        return `<button class="story-choice-btn" data-story-idx="${i}" ${ok ? '' : 'disabled'}>
-
-          <span class="sc-title">${ch.l}</span>
-
-          <span class="sc-eff">${ch.e}${ok ? '' : t.insufficient}</span>
-
-        </button>`;
-
-      }).join('') + `</div>`;
-
-      bodyEl.querySelectorAll('[data-story-idx]').forEach(btn => {
-
-        btn.addEventListener('click', () => {
-
-          AudioEngine.init();
-
-          const i = parseInt(btn.getAttribute('data-story-idx'), 10);
-
-          if (state.storyResolvedText) return;
-
+      const choices = document.createElement('div');
+      choices.className = 'story-choices';
+      const stageKey = state.storyStageKey;
+      ev.choices.forEach((ch, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'story-choice-btn';
+        btn.dataset.storyIdx = i;
+        const title = document.createElement('span');
+        title.className = 'sc-title';
+        title.textContent = ch.l;
+        const effect = document.createElement('span');
+        effect.className = 'sc-eff';
+        effect.textContent = stageKey === 2 && i === 1 && !unownedStoryRelics(state).length ? t.storyRelicFallback : ch.e;
+        btn.append(title, effect);
+        btn.onclick = () => {
+          if (!btn.isConnected || state.phase !== 'prep' || prepStep !== 'event' ||
+              state.storyStageKey !== stageKey || state.storyResolvedText) return;
           pushUndo();
-          state.storyResolvedText = applyStoryChoice(state.storyStageKey, i);
-
-          AudioEngine.playMerge(); renderPrep();
-
-        });
-
+          state.storyResolvedText = applyStoryChoice(state, stageKey, i);
+          renderPrep();
+          const next = document.getElementById('btn-story-continue');
+          if (next) next.focus({preventScroll: true});
+          playPrepSound('playMerge');
+        };
+        choices.append(btn);
       });
-
+      bodyEl.append(choices);
     }
-
-  } else storySec.style.display = 'none';
-
+  }
 
   // Relics
 
@@ -3340,16 +3346,14 @@ function renderPrep() {
 
       btn.addEventListener('click', () => {
 
-        AudioEngine.init();
-
         const r = state.relicChoices[parseInt(btn.getAttribute('data-relic-idx'), 10)];
 
-        if (!r) return;
+        if (!r || state.relicTaken) return;
 
         pushUndo();
         state.relics.push(r); if (r.onAcquire) r.onAcquire(state);
 
-        state.relicTaken = true; AudioEngine.playMerge(); renderPrep();
+        state.relicTaken = true; playPrepSound('playMerge'); renderPrep();
 
       });
 
@@ -3381,7 +3385,7 @@ function renderPrep() {
 
   // Toggle calm Step A (Reward Focus) vs Step B (3-Tab Hub)
 
-  const hasStory = Boolean(state.storyStageKey && t.story[state.storyStageKey] && !state.storyResolvedText);
+  const hasStory = Boolean(ev);
 
   const hasRelic = Boolean(state.relicChoices.length > 0 && !state.relicTaken);
 
@@ -3475,10 +3479,10 @@ function renderPrep() {
       const tier = Number(tierStr);
       const idxs = state.deck.map((c, i) => (c.defId === defId && cardTier(c) === tier) ? i : -1).filter(i => i >= 0);
       if (idxs.length < CARD_MERGE_COUNT || tier >= CARD_MAX_TIER) return;
-      AudioEngine.init(); pushUndo();
+      pushUndo();
       idxs.slice(0, CARD_MERGE_COUNT).sort((a, b) => b - a).forEach(i => state.deck.splice(i, 1));
       state.deck.push(makeCard(defId, tier + 1));
-      AudioEngine.playMerge();
+      playPrepSound('playMerge');
       showToast(t.toastCardMerged(t.cards[defId].name, t.tierStars(tier + 1)));
       renderPrep();
     });
@@ -3489,7 +3493,7 @@ function renderPrep() {
       const tier = Number(tierStr);
       const idx = state.deck.findIndex(c => c.defId === defId && cardTier(c) === tier);
       if (idx < 0 || state.deck.length <= DECK_MIN_SIZE || state.stones < CARD_REMOVE_COST) return;
-      AudioEngine.init(); pushUndo();
+      pushUndo();
       state.deck.splice(idx, 1);
       state.stones -= CARD_REMOVE_COST;
       AudioEngine.playCard(1);
@@ -3680,7 +3684,7 @@ document.getElementById('btn-speed').addEventListener('click', () => {
 
 document.getElementById('btn-paid-draw').addEventListener('click', () => { AudioEngine.init(); paidDraw(); });
 document.getElementById('btn-undo-battle').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
-document.getElementById('btn-undo-prep').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
+document.getElementById('btn-undo-prep').addEventListener('click', () => { undoLast(); playPrepSound(); });
 
 
 
@@ -3701,7 +3705,8 @@ document.querySelectorAll('[data-prep-tab]').forEach(btn => {
 
 document.getElementById('btn-next-battle').addEventListener('click', () => {
 
-  AudioEngine.init();
+  if (state.phase !== 'prep' || prepStep !== 'hub') return;
+  playPrepSound();
 
   state.battleRoute = state.routeChoice || 'std';
 
