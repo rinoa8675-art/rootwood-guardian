@@ -18,20 +18,20 @@ const I18N = {
     startBtn: '게임 시작',
     modes: { scenario: '시나리오', endless: '무한도전', abyss: '심연' },
     modeDesc: {
-      scenario: '9단계 이야기 · 단계마다 배경 변화',
-      endless: '끝없음 · 단계마다 적 +8% · 5단계마다 보스',
-      abyss: '10단계 · 아군 패널티 + 적 버프'
+      scenario: '3페이즈 · 맵 경로 선택 · 페이즈당 몹 100+',
+      endless: '끝없음 · 맵 경로 선택 · 10노드마다 보스',
+      abyss: '20노드 · 아군 패널티 + 적 버프'
     },
     abyssLocked: '심연 🔒 시나리오 엔딩 후 열림',
     abyssUnlockedMsg: '심연 모드가 열렸습니다!',
     endlessStage: n => `무한도전 ${n}단계`,
-    abyssStage: n => `심연 ${n} / 10단계`,
+    abyssStage: n => `심연 ${n} / 20노드`,
     enemyBuffPct: p => `적 +${p}%`,
     bossName: n => `보스 ${n}`,
     endlessBest: n => `무한도전 최고 기록: ${n}단계`,
     endlessEndSub: n => `무한도전 ${n}단계에서 쓰러졌습니다.`,
     abyssWinTitle: '심연 정복!',
-    abyssWinSub: '심연 10단계를 모두 돌파했습니다.',
+    abyssWinSub: '심연 20노드를 모두 돌파했습니다.',
     toTitleBtn: '모드 선택으로',
     abyssRules: {
       kiSlow: '기 회복 -15%', tempWeak: '일시 카드 효과 -30%',
@@ -166,6 +166,10 @@ const I18N = {
 
     synLabels: { atk: '공격 30: 3타 관통·치명 시 기+0.7', maxHp: '체력 220: 초과 회복→보호막', def: '방어 10: 50% 반사', aspd: '속도 +100%: 회피 반격' },
 
+    scenarioStage: (phase, n, total, name, type) => `페이즈 ${phase} · ${n}/${total} · ${name} · ${type}`,
+    nodeTypes: { normal: '⚔ 전투', elite: '★ 정예', event: '? 이벤트', rest: '🏮 휴식', shop: '💎 보물', boss: '♛ 보스' },
+    combos: { swarm: '신속 무리', shieldwall: '보호막 벽+저주', venom: '독 누적', curse: '저주+기 흡수', regenThorns: '재생+가시', burst: '회피+폭발', drain: '흡혈+기 흡수', heavy: '중갑 강타' },
+    nodeEliteBonus: '유물 선택', nodeRestBonus: '승리 시 체력 40% 회복',
     routeTitle: { std: '⚔ 표준 진행', elite: '★ 정예 도전', shrine: '🏮 제단 휴식' },
 
     routeDesc: { std: '균형 잡힌 전투 · 기본 영혼석', elite: '정예+호위 · 체력+18% 공격+12% · 유물 선택 + 영혼석+20', shrine: '체력 30% 회복 + 12 영혼석' },
@@ -188,9 +192,6 @@ const I18N = {
     blockWord: '막음',
 
     insufficient: ' (조건 부족)',
-    storyContinue: '항로 선택으로',
-    storyRelicFallback: '모든 유물 보유 중 · 체력 최대 40 회복',
-    storyRelicHealed: n => n ? `등불의 온기로 체력을 ${n} 회복했다.` : '등불이 은은하게 빛난다. 이미 체력이 가득하다.',
 
     endWinTitle: '숲의 정화 완료!',
 
@@ -346,20 +347,20 @@ const I18N = {
     startBtn: 'Start Run',
     modes: { scenario: 'Scenario', endless: 'Endless', abyss: 'Abyss' },
     modeDesc: {
-      scenario: '9-stage story · new backdrop each stage',
-      endless: 'Endless · enemies +8% per stage · boss every 5',
-      abyss: '10 stages · ally penalty + enemy buff'
+      scenario: '3 phases · branching map · 100+ mobs per phase',
+      endless: 'Endless · branching map · boss every 10 nodes',
+      abyss: '20 nodes · ally penalty + enemy buff'
     },
     abyssLocked: 'Abyss 🔒 clear the scenario ending',
     abyssUnlockedMsg: 'Abyss mode unlocked!',
     endlessStage: n => `Endless stage ${n}`,
-    abyssStage: n => `Abyss ${n} / 10`,
+    abyssStage: n => `Abyss ${n} / 20`,
     enemyBuffPct: p => `Enemies +${p}%`,
     bossName: n => `Boss ${n}`,
     endlessBest: n => `Endless best: stage ${n}`,
     endlessEndSub: n => `You fell at endless stage ${n}.`,
     abyssWinTitle: 'Abyss Conquered!',
-    abyssWinSub: 'You cleared all 10 abyss stages.',
+    abyssWinSub: 'You cleared all 20 abyss nodes.',
     toTitleBtn: 'Mode Select',
     abyssRules: {
       kiSlow: 'Ki regen -15%', tempWeak: 'Temporary cards -30%',
@@ -494,6 +495,10 @@ const I18N = {
 
     synLabels: { atk: 'ATK 30: Pierce + crit Ki', maxHp: 'HP 220: Overheal→Shield', def: 'DEF 10: 50% Reflect', aspd: 'Speed +100%: Dodge Counter' },
 
+    scenarioStage: (phase, n, total, name, type) => `Phase ${phase} · ${n}/${total} · ${name} · ${type}`,
+    nodeTypes: { normal: '⚔ Battle', elite: '★ Elite', event: '? Event', rest: '🏮 Rest', shop: '💎 Treasure', boss: '♛ Boss' },
+    combos: { swarm: 'Swift swarm', shieldwall: 'Shield wall + curse', venom: 'Venom stacks', curse: 'Curse + ki drain', regenThorns: 'Regen + thorns', burst: 'Evasive burst', drain: 'Drain + ki siphon', heavy: 'Heavy armor' },
+    nodeEliteBonus: 'relic pick', nodeRestBonus: 'heal 40% on win',
     routeTitle: { std: '⚔ Standard Path', elite: '★ Elite Trial', shrine: '🏮 Shrine Rest' },
 
     routeDesc: { std: 'Balanced fight · Base Stones', elite: 'Elite+escort · HP+18% ATK+12% · Relic pick +20 Stones', shrine: 'Heal 30% HP + 12 Stones' },
@@ -516,9 +521,6 @@ const I18N = {
     blockWord: 'Block',
 
     insufficient: ' (Unavailable)',
-    storyContinue: 'Continue to route',
-    storyRelicFallback: 'All relics owned · heal up to 40 HP',
-    storyRelicHealed: n => n ? `The lantern restores ${n} HP.` : 'The lantern glows softly. Your HP is already full.',
 
     endWinTitle: 'Forest Purified!',
 
@@ -674,14 +676,14 @@ const I18N = {
     startBtn: '开始游戏',
     modes: { scenario: '剧情', endless: '无尽挑战', abyss: '深渊' },
     modeDesc: {
-      scenario: '9阶段故事 · 每阶段背景变化',
-      endless: '无尽 · 每阶段敌人+8% · 每5阶段首领',
-      abyss: '10阶段 · 友军惩罚 + 敌人增益'
+      scenario: '3阶段 · 分支地图 · 每阶段100+敌人',
+      endless: '无尽 · 分支地图 · 每10节点首领',
+      abyss: '20节点 · 友军惩罚 + 敌人强化'
     },
     abyssLocked: '深渊 🔒 通关剧情后开启',
     abyssUnlockedMsg: '深渊模式已开启！',
     endlessStage: n => `无尽挑战 第${n}阶段`,
-    abyssStage: n => `深渊 ${n} / 10阶段`,
+    abyssStage: n => `深渊 ${n} / 20`,
     enemyBuffPct: p => `敌人 +${p}%`,
     bossName: n => `首领 ${n}`,
     endlessBest: n => `无尽挑战最高纪录：第${n}阶段`,
@@ -822,6 +824,10 @@ const I18N = {
 
     synLabels: { atk: '攻击 30: 穿甲·暴击回气', maxHp: '生命 220: 溢出转护盾', def: '防御 10: 反弹50%', aspd: '速度 +100%: 闪避反击' },
 
+    scenarioStage: (phase, n, total, name, type) => `阶段 ${phase} · ${n}/${total} · ${name} · ${type}`,
+    nodeTypes: { normal: '⚔ 战斗', elite: '★ 精英', event: '? 事件', rest: '🏮 休整', shop: '💎 宝藏', boss: '♛ 首领' },
+    combos: { swarm: '疾行群', shieldwall: '护盾墙+诅咒', venom: '毒叠加', curse: '诅咒+吸气', regenThorns: '再生+荆棘', burst: '闪避爆发', drain: '吸血+吸气', heavy: '重甲强击' },
+    nodeEliteBonus: '遗物选择', nodeRestBonus: '胜利回复40%生命',
     routeTitle: { std: '⚔ 标准路线', elite: '★ 精英挑战', shrine: '🏮 神龛休整' },
 
     routeDesc: { std: '均衡战斗 · 基础灵石', elite: '精英+护卫 · 生命+18% 攻击+12% · 遗物选择 +20灵石', shrine: '回复30%生命 + 12灵石' },
@@ -844,9 +850,6 @@ const I18N = {
     blockWord: '格挡',
 
     insufficient: '（条件不足）',
-    storyContinue: '前往路线选择',
-    storyRelicFallback: '遗物已集齐 · 最多恢复40点生命',
-    storyRelicHealed: n => n ? `灯笼恢复了${n}点生命。` : '灯笼柔光微闪，你的生命已满。',
 
     endWinTitle: '根林净化完成！',
 
