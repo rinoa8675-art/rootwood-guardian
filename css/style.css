@@ -1069,7 +1069,3 @@ html.force-landscape #app {
   .reward-add-btn { width: 100%; padding: 8px 4px; font-size: 11.5px; }
   .deck-row { max-width: 100%; }
 }
-
-/* Ensure the story result and next action are easy to reach on touch. */
-.story-continue { margin-top: 12px; width: 100%; min-height: 44px; }
-.story-choice-btn { min-height: 48px; touch-action: manipulation; }

@@ -1685,15 +1685,23 @@ function enemyHeadY(enemy) {
 }
 
 function spawnBurst(x, y, color, count = 10) {
-
+  // Layered hit particles: fast elongated sparks, slower glowing motes and
+  // a few heavy chips. One burst therefore has foreground/background depth
+  // instead of reading as a flat ring of identical dots.
   for (let i = 0; i < count; i++) {
-
-    const a = Math.random() * Math.PI * 2, spd = 46 + Math.random() * 130;
-
-    particles.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 20, r: 1.6 + Math.random() * 2.5, color, life: 0.55 + Math.random() * 0.4 });
-
+    const a = Math.random() * Math.PI * 2;
+    const kind = i % 5 === 0 ? 'chip' : i % 3 === 0 ? 'mote' : 'spark';
+    const spd = kind === 'spark' ? 105 + Math.random() * 190
+      : kind === 'chip' ? 55 + Math.random() * 95 : 28 + Math.random() * 72;
+    particles.push({
+      x, y, kind,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd - (kind === 'mote' ? 34 : 18),
+      r: kind === 'chip' ? 2.4 + Math.random() * 2.8 : 1.2 + Math.random() * 2.4,
+      color, rot: a, vrot: (Math.random() - 0.5) * 11,
+      life: kind === 'mote' ? 0.8 + Math.random() * 0.55 : 0.45 + Math.random() * 0.42
+    });
   }
-
 }
 
 function spawnInkPetals(x, y, count = 6, crimsonBias = 0.45) {
@@ -1758,7 +1766,16 @@ function updateEffects(dt) {
 
   for (let i = floaters.length - 1; i >= 0; i--) { const f = floaters[i]; f.y += f.vy * dt; f.vy *= 0.93; f.life -= dt * 1.15; if (f.life <= 0) floaters.splice(i, 1); }
 
-  for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 170 * dt; p.life -= dt * 1.35; if (p.life <= 0) particles.splice(i, 1); }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vy += (p.kind === 'mote' ? -22 : p.kind === 'chip' ? 285 : 150) * dt;
+    const drag = Math.pow(p.kind === 'spark' ? 0.035 : 0.22, dt);
+    p.vx *= drag; if (p.kind === 'spark') p.vy *= Math.pow(0.18, dt);
+    p.rot = (p.rot || 0) + (p.vrot || 0) * dt;
+    p.life -= dt * 1.35;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
 
   for (let i = slashArcs.length - 1; i >= 0; i--) { slashArcs[i].life -= dt * 4.4; if (slashArcs[i].life <= 0) slashArcs.splice(i, 1); }
 
@@ -1812,7 +1829,11 @@ function ensureArt(key) {
   if (!key || ART[key]) return;
   const img = new Image();
   img.decoding = 'async';
-  img.onload = () => { ART_READY[key] = true; };
+  img.onload = () => {
+    ART_READY[key] = true;
+    // Lazily-loaded boss art also gets a silhouette for rim light / hit flash.
+    if (!SIL[key + 'White']) SIL[key + 'White'] = makeSilhouetteCanvas(img, '#fff3dc');
+  };
   img.src = ART_PATHS[key];
   ART[key] = img;
 }
@@ -2129,6 +2150,183 @@ function drawBiomeBg(ctx, w, h, t, stageIdx) {
 }
 
 
+/* ================= BATTLE SCENE DEPTH (procedural) =================
+   VibeGamer-style focus pass: no new systems, one battle scene made deep.
+   The dedicated stage painting stays the base; everything here is code-
+   generated light/fog/particles/foreground silhouettes layered over it at
+   several parallax speeds, tinted per stage so all 9 backgrounds gain
+   depth without new image assets. Deterministic hashes keep the layout
+   stable frame-to-frame (no flicker), time only moves it. */
+const SCENE_PALETTES = [
+  { ray: '190,255,220', fog: '205,245,225', mote: '170,255,215', leaf: '120,220,170', fore: '10,34,28' },
+  { ray: '150,235,220', fog: '175,230,220', mote: '150,240,225', leaf: '105,205,190', fore: '8,32,36' },
+  { ray: '170,225,255', fog: '195,232,255', mote: '175,228,255', leaf: '130,200,240', fore: '10,28,44' },
+  { ray: '255,214,140', fog: '255,226,180', mote: '255,205,120', leaf: '240,170,90', fore: '42,24,12' },
+  { ray: '255,160,105', fog: '255,190,150', mote: '255,150,95', leaf: '235,120,80', fore: '40,16,12' },
+  { ray: '255,170,180', fog: '245,195,205', mote: '255,165,180', leaf: '230,125,150', fore: '38,14,24' },
+  { ray: '190,205,255', fog: '200,215,255', mote: '200,220,255', leaf: '150,175,240', fore: '12,16,40' },
+  { ray: '215,175,255', fog: '225,200,255', mote: '220,180,255', leaf: '185,140,240', fore: '26,12,42' },
+  { ray: '255,150,150', fog: '245,180,180', mote: '255,140,140', leaf: '225,105,110', fore: '36,10,16' }
+];
+function sceneHash(n) {
+  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+function wrapX(x, w) { return ((x % w) + w) % w; }
+
+function drawSceneBackdrop(ctx, w, h, t, biome, ws) {
+  const pal = SCENE_PALETTES[biome % SCENE_PALETTES.length];
+  ctx.save();
+
+  // God rays from an off-frame canopy light, slowly breathing. Screen
+  // blending keeps them as light over the painting, never grey shapes.
+  ctx.globalCompositeOperation = 'screen';
+  const lightX = w * 0.74, lightY = -h * 0.18;
+  for (let i = 0; i < 5; i++) {
+    const sway = Math.sin(t * 0.22 + i * 1.7) * 0.035;
+    const ang = 0.62 + i * 0.16 + sway;              // fan down-left
+    const len = h * 1.55, spread = 0.045 + sceneHash(i + biome * 9) * 0.05;
+    const pulse = 0.55 + 0.45 * Math.sin(t * 0.5 + i * 2.3);
+    const grad = ctx.createLinearGradient(lightX, lightY,
+      lightX - Math.sin(ang) * len, lightY + Math.cos(ang) * len);
+    grad.addColorStop(0, `rgba(${pal.ray},${0.16 * pulse})`);
+    grad.addColorStop(1, `rgba(${pal.ray},0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(lightX, lightY);
+    ctx.lineTo(lightX - Math.sin(ang - spread) * len, lightY + Math.cos(ang - spread) * len);
+    ctx.lineTo(lightX - Math.sin(ang + spread) * len, lightY + Math.cos(ang + spread) * len);
+    ctx.closePath(); ctx.fill();
+  }
+
+  // Warm pool where the light lands on the fighting ground: grounds the
+  // characters in the scene instead of pasting them over it.
+  const pool = ctx.createRadialGradient(w * 0.47, h * 0.90, 8, w * 0.47, h * 0.90, w * 0.42);
+  pool.addColorStop(0, `rgba(${pal.ray},0.20)`);
+  pool.addColorStop(0.65, `rgba(${pal.ray},0.07)`);
+  pool.addColorStop(1, `rgba(${pal.ray},0)`);
+  ctx.fillStyle = pool;
+  ctx.save(); ctx.translate(w * 0.47, h * 0.90); ctx.scale(1, 0.30);
+  ctx.beginPath(); ctx.arc(0, 0, w * 0.42, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Three fog banks at different depths/speeds drifting through mid-ground.
+  const fogLayers = [
+    { y: 0.60, speed: 0.10, alpha: 0.10, rx: 0.34, ry: 0.075 },
+    { y: 0.74, speed: 0.22, alpha: 0.13, rx: 0.42, ry: 0.09 },
+    { y: 0.86, speed: 0.45, alpha: 0.16, rx: 0.50, ry: 0.10 }
+  ];
+  fogLayers.forEach((layer, li) => {
+    for (let i = 0; i < 3; i++) {
+      const span = w * 1.7;
+      const fx = wrapX(sceneHash(li * 7 + i * 3 + biome) * span - ws * layer.speed - t * (4 + li * 3), span) - w * 0.35;
+      const fy = h * layer.y + Math.sin(t * 0.35 + i * 2.1 + li) * h * 0.012;
+      const fg = ctx.createRadialGradient(fx, fy, 4, fx, fy, w * layer.rx);
+      fg.addColorStop(0, `rgba(${pal.fog},${layer.alpha})`);
+      fg.addColorStop(1, `rgba(${pal.fog},0)`);
+      ctx.fillStyle = fg;
+      ctx.save(); ctx.translate(fx, fy); ctx.scale(1, layer.ry / layer.rx * (w / Math.max(1, h)) * 0.55);
+      ctx.beginPath(); ctx.arc(0, 0, w * layer.rx, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  });
+
+  // Depth-sorted ambient spores / falling leaves. Near ones are larger,
+  // brighter and move faster against the scroll; far ones barely drift.
+  for (let i = 0; i < 44; i++) {
+    const depth = 0.25 + sceneHash(i * 3 + 1) * 0.75;       // 0 far .. 1 near
+    const fall = (sceneHash(i * 5 + 2) * h + t * (7 + depth * 17)) % (h * 1.08);
+    const px = wrapX(sceneHash(i * 7 + 3) * (w + 80) - ws * (0.12 + depth * 0.55)
+      + Math.sin(t * (0.7 + depth) + i * 1.9) * (6 + depth * 14), w + 80) - 40;
+    const py = fall - h * 0.04;
+    const r = 0.8 + depth * 2.6;
+    if (i % 4 === 0) {                                       // leaf shard
+      ctx.save(); ctx.translate(px, py); ctx.rotate(t * (0.8 + depth) + i);
+      ctx.fillStyle = `rgba(${pal.leaf},${0.16 + depth * 0.38})`;
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 1.9, r * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else {                                                 // glowing spore
+      ctx.fillStyle = `rgba(${pal.mote},${0.14 + depth * 0.5})`;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+      if (depth > 0.78) {
+        ctx.fillStyle = `rgba(${pal.mote},0.10)`;
+        ctx.beginPath(); ctx.arc(px, py, r * 3.1, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function drawSceneForeground(ctx, w, h, t, biome, ws) {
+  const pal = SCENE_PALETTES[biome % SCENE_PALETTES.length];
+  ctx.save();
+
+  // Hanging vines framing the top corners (kept out of the centre so
+  // nameplates / damage numbers stay readable).
+  [0.015, 0.075, 0.925, 0.985].forEach((fx, vi) => {
+    const vx = w * fx + Math.sin(t * 0.6 + vi * 2.2) * 3;
+    const vlen = h * (0.20 + sceneHash(vi * 11 + biome) * 0.16);
+    ctx.strokeStyle = `rgba(${pal.fore},0.62)`;
+    ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(vx, -6);
+    ctx.quadraticCurveTo(vx + Math.sin(t * 0.8 + vi) * 7, vlen * 0.55,
+      vx + Math.sin(t * 0.9 + vi * 1.4) * 10, vlen);
+    ctx.stroke();
+    for (let i = 1; i <= 4; i++) {
+      const p = i / 4, lx = vx + Math.sin(t * 0.9 + vi * 1.4) * 10 * p + (i % 2 ? 7 : -7);
+      ctx.fillStyle = `rgba(${pal.fore},0.55)`;
+      ctx.save(); ctx.translate(lx, vlen * p); ctx.rotate((i % 2 ? 0.7 : -0.7) + Math.sin(t + i) * 0.12);
+      ctx.beginPath(); ctx.ellipse(0, 0, 9, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  });
+
+  // Foreground root/grass silhouettes scrolling fastest (nearest plane).
+  // Taller at the edges, low in the middle: a frame, not a curtain.
+  const spacing = 26;
+  const off = wrapX(ws * 1.65, spacing);
+  ctx.lineCap = 'round';
+  for (let x = -spacing; x < w + spacing; x += spacing) {
+    const gx = x - off;
+    const idx = Math.round((x + ws * 1.65) / spacing);
+    const edge = Math.pow(Math.abs(gx / w - 0.5) * 2, 1.6);
+    const blades = 3;
+    for (let b = 0; b < blades; b++) {
+      const bh = h * (0.035 + sceneHash(idx * 13 + b * 7) * 0.05) * (0.45 + edge * 1.15);
+      const lean = Math.sin(t * 1.6 + idx * 0.7 + b * 1.3) * 4 + (b - 1) * 5;
+      ctx.strokeStyle = `rgba(${pal.fore},${0.42 + edge * 0.34})`;
+      ctx.lineWidth = 2.4 + edge * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(gx + b * 7 - 7, h + 3);
+      ctx.quadraticCurveTo(gx + b * 7 - 7 + lean * 0.4, h - bh * 0.6, gx + b * 7 - 7 + lean, h - bh);
+      ctx.stroke();
+    }
+  }
+
+  // A few large, very soft near-camera bokeh motes at the edges.
+  ctx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 6; i++) {
+    const depth = sceneHash(i * 17 + 4);
+    const bx = wrapX(sceneHash(i * 19 + 6) * (w + 160) - ws * 0.9 - t * 9, w + 160) - 80;
+    const by = h * (0.15 + sceneHash(i * 23 + 8) * 0.7) + Math.sin(t * 0.5 + i * 2.6) * 9;
+    const br = 14 + depth * 30;
+    const bg = ctx.createRadialGradient(bx, by, 2, bx, by, br);
+    bg.addColorStop(0, `rgba(${pal.mote},0.07)`);
+    bg.addColorStop(1, `rgba(${pal.mote},0)`);
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Permanent gentle vignette so the eye rests on the combatants.
+  const vg = ctx.createRadialGradient(w * 0.5, h * 0.58, h * 0.34, w * 0.5, h * 0.55, w * 0.72);
+  vg.addColorStop(0, 'rgba(4,8,12,0)');
+  vg.addColorStop(1, 'rgba(4,8,12,0.34)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
 function drawHero(ctx, x, y, t) {
 
   const breathe = Math.sin(t * 3.1) * 0.022;
@@ -2289,6 +2487,15 @@ function drawHero(ctx, x, y, t) {
       ctx.beginPath();
       ctx.arc(x + drawH * 0.30, y - drawH * 0.50, drawH * (0.27 + trailP * 0.18), -0.95 + trailP * 0.25, 0.55 + trailP * 0.35);
       ctx.stroke();
+      ctx.restore();
+    }
+    // Rim light from the canopy light (upper right): a shifted silhouette
+    // behind the sprite leaves a bright edge on that side only.
+    if (SIL.heroWhite) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = 0.30 + heroCritPose * 0.25;
+      drawRiggedSprite(ctx, SIL.heroWhite, x - drawW * 0.46 + drawW / 2 + 2.5, y + 0.5, drawW, drawH, heroPose);
       ctx.restore();
     }
     drawRiggedSprite(ctx, img, x - drawW * 0.46 + drawW / 2, y + 3, drawW, drawH, heroPose);
@@ -2502,6 +2709,13 @@ function drawEnemy(ctx, e, x, y, t) {
       gait: e.marching ? gait : at * 2.6 + ph,
       drop: deathP
     };
+    if (SIL[silKey] && !e.dead) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = (e.role === 'boss' ? 0.34 : e.role === 'elite' ? 0.30 : 0.24) * deathAlpha;
+      drawRiggedSprite(ctx, SIL[silKey], x + jitter + offX + 2.5, y + 1.5 + offY, drawW, baseH, enemyPose);
+      ctx.restore();
+    }
     drawRiggedSprite(ctx, img, x + jitter + offX, y + 4 + offY, drawW, baseH, enemyPose);
     ctx.filter = 'none'; ctx.shadowBlur = 0;
     if (flash && SIL[silKey]) {
@@ -2686,9 +2900,18 @@ function drawBattleCanvas() {
 
   const sy = ((Math.random() - 0.5) * 1.6 + shakeDirY * 0.65) * hitShake;
 
-  bCtx.translate(sx, sy);
+  // Camera: slow breathing zoom + a small punch-in on heavy hits, centred
+  // between the combatants. Scale stays >= 1 so no edge gaps appear.
+  const camScale = 1.02 + Math.sin(t * 0.35) * 0.004 + Math.min(0.02, hitShake * 0.0018);
+  const focalX = bW * 0.48, focalY = bH * 0.66;
+  bCtx.translate(focalX + sx, focalY + sy);
+  bCtx.scale(camScale, camScale);
+  bCtx.translate(-focalX, -focalY);
 
   drawBiomeBg(bCtx, bW, bH, t, state ? state.stageIndex : 0);
+
+  const sceneBiome = state ? stageBg(currentMode(), state.stageIndex).biome : 0;
+  drawSceneBackdrop(bCtx, bW, bH, t, sceneBiome, worldScroll);
 
 
   // Ground dust puffs
@@ -2767,6 +2990,10 @@ function drawBattleCanvas() {
   const hp = getHeroPos(); drawHero(bCtx, hp.x, hp.y, t);
 
   if (state) state.enemies.forEach(e => { const ep = getEnemyPos(e); drawEnemy(bCtx, e, ep.x, ep.y, t); });
+
+  // Nearest plane in front of the combatants (edges only), then effects
+  // and damage numbers render above it so readability is untouched.
+  drawSceneForeground(bCtx, bW, bH, t, sceneBiome, worldScroll);
 
 
   // Dodge horizontal wind streaks
@@ -2964,7 +3191,30 @@ function drawBattleCanvas() {
   });
 
 
-  particles.forEach(p => { bCtx.globalAlpha = Math.max(0, p.life); bCtx.fillStyle = p.color; bCtx.beginPath(); bCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2); bCtx.fill(); });
+  particles.forEach(p => {
+    bCtx.save();
+    bCtx.globalAlpha = Math.max(0, Math.min(1, p.life));
+    if (p.kind === 'spark') {
+      // Elongated along velocity: reads as a struck spark, not a dot.
+      const ang = Math.atan2(p.vy, p.vx);
+      const len = Math.min(26, 7 + Math.hypot(p.vx, p.vy) * 0.07);
+      bCtx.strokeStyle = p.color; bCtx.lineWidth = Math.max(1, p.r * 0.85); bCtx.lineCap = 'round';
+      bCtx.shadowColor = p.color; bCtx.shadowBlur = 7;
+      bCtx.beginPath();
+      bCtx.moveTo(p.x - Math.cos(ang) * len, p.y - Math.sin(ang) * len);
+      bCtx.lineTo(p.x, p.y); bCtx.stroke();
+    } else if (p.kind === 'chip') {
+      bCtx.translate(p.x, p.y); bCtx.rotate(p.rot || 0);
+      bCtx.fillStyle = p.color;
+      bCtx.beginPath();
+      bCtx.moveTo(-p.r, p.r * 0.6); bCtx.lineTo(0, -p.r); bCtx.lineTo(p.r, p.r * 0.5);
+      bCtx.closePath(); bCtx.fill();
+    } else {
+      bCtx.fillStyle = p.color; bCtx.shadowColor = p.color; bCtx.shadowBlur = 9;
+      bCtx.beginPath(); bCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2); bCtx.fill();
+    }
+    bCtx.restore();
+  });
 
   bCtx.globalAlpha = 1;
 
@@ -3123,11 +3373,6 @@ function enterPrepPhase() {
 }
 
 
-function playPrepSound(effect, ...args) {
-  try { AudioEngine.init(); if (effect) AudioEngine[effect](...args); }
-  catch { /* Optional audio must not stop progress. */ }
-}
-
 function renderPrep() {
 
   drawNodeMap();
@@ -3208,7 +3453,7 @@ function renderPrep() {
 
         btn.addEventListener('click', () => {
 
-          playPrepSound('playCard', 1);
+          AudioEngine.init(); AudioEngine.playCard(1);
 
           state.routeChoice = btn.getAttribute('data-route');
 
@@ -3238,10 +3483,10 @@ function renderPrep() {
     skipBtn.textContent = t.cardRewardSkip(CARD_REWARD_SKIP_STONES);
     skipBtn.onclick = () => {
       if (state.cardRewardTaken) return;
-      pushUndo();
+      AudioEngine.init(); pushUndo();
       state.cardRewardTaken = true;
       state.stones += CARD_REWARD_SKIP_STONES;
-      renderPrep(); playPrepSound('playCard', 1);
+      AudioEngine.playCard(1); renderPrep();
     };
     const grid = document.getElementById('card-reward-grid');
     grid.innerHTML = hasCardReward ? state.cardRewardChoices.map((defId, i) => {
@@ -3253,76 +3498,75 @@ function renderPrep() {
         const i = parseInt(el.getAttribute('data-card-reward-idx') || el.getAttribute('data-card-reward-add'), 10);
         const defId = state.cardRewardChoices[i];
         if (!defId || state.cardRewardTaken) return;
-        pushUndo();
+        AudioEngine.init(); pushUndo();
         state.deck.push(makeCard(defId));
         state.cardRewardTaken = true;
-        playPrepSound('playMerge');
+        AudioEngine.playMerge();
         showToast(t.toastCardAdded(t.cards[defId].name));
         renderPrep();
       });
     });
   }
 
-  // Show the awarded result until the player explicitly continues.
+  // Story event
+
   const storySec = document.getElementById('sec-story');
-  const ev = t.story[state.storyStageKey];
-  const bodyEl = document.getElementById('story-body');
-  if (!ev) {
-    bodyEl.replaceChildren();
-  } else {
+
+  if (state.storyStageKey && t.story[state.storyStageKey]) {
+
+    const ev = t.story[state.storyStageKey];
+
+    storySec.style.display = 'block';
+
     document.getElementById('story-title').textContent = ev.title;
+
     document.getElementById('story-vignette').textContent = ev.vignette;
-    bodyEl.replaceChildren();
+
+    const bodyEl = document.getElementById('story-body');
+
     if (state.storyResolvedText) {
-      const result = document.createElement('div');
-      result.className = 'story-result';
-      result.setAttribute('role', 'status');
-      result.textContent = '✨ ' + state.storyResolvedText;
-      const next = document.createElement('button');
-      next.type = 'button';
-      next.className = 'btn-gold story-continue';
-      next.id = 'btn-story-continue';
-      next.textContent = t.storyContinue;
-      next.onclick = () => {
-        if (state.phase !== 'prep' || prepStep !== 'event' || !state.storyResolvedText) return;
-        prepStep = 'hub';
-        prepTab = 'route';
-        renderPrep();
-        const routeScroll = document.querySelector('#prep-step-hub .prep-scroll');
-        if (routeScroll) routeScroll.scrollTop = 0;
-      };
-      bodyEl.append(result, next);
+
+      bodyEl.innerHTML = `<div class="story-result">✨ ${state.storyResolvedText}</div>`;
+
     } else {
-      const choices = document.createElement('div');
-      choices.className = 'story-choices';
-      const stageKey = state.storyStageKey;
-      ev.choices.forEach((ch, i) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'story-choice-btn';
-        btn.dataset.storyIdx = i;
-        const title = document.createElement('span');
-        title.className = 'sc-title';
-        title.textContent = ch.l;
-        const effect = document.createElement('span');
-        effect.className = 'sc-eff';
-        effect.textContent = stageKey === 2 && i === 1 && !unownedStoryRelics(state).length ? t.storyRelicFallback : ch.e;
-        btn.append(title, effect);
-        btn.onclick = () => {
-          if (!btn.isConnected || state.phase !== 'prep' || prepStep !== 'event' ||
-              state.storyStageKey !== stageKey || state.storyResolvedText) return;
+
+      bodyEl.innerHTML = `<div class="story-choices">` + ev.choices.slice(0, 2).map((ch, i) => {
+
+        const ok = true;
+
+        return `<button class="story-choice-btn" data-story-idx="${i}" ${ok ? '' : 'disabled'}>
+
+          <span class="sc-title">${ch.l}</span>
+
+          <span class="sc-eff">${ch.e}${ok ? '' : t.insufficient}</span>
+
+        </button>`;
+
+      }).join('') + `</div>`;
+
+      bodyEl.querySelectorAll('[data-story-idx]').forEach(btn => {
+
+        btn.addEventListener('click', () => {
+
+          AudioEngine.init();
+
+          const i = parseInt(btn.getAttribute('data-story-idx'), 10);
+
+          if (state.storyResolvedText) return;
+
           pushUndo();
-          state.storyResolvedText = applyStoryChoice(state, stageKey, i);
-          renderPrep();
-          const next = document.getElementById('btn-story-continue');
-          if (next) next.focus({preventScroll: true});
-          playPrepSound('playMerge');
-        };
-        choices.append(btn);
+          state.storyResolvedText = applyStoryChoice(state.storyStageKey, i);
+
+          AudioEngine.playMerge(); renderPrep();
+
+        });
+
       });
-      bodyEl.append(choices);
+
     }
-  }
+
+  } else storySec.style.display = 'none';
+
 
   // Relics
 
@@ -3346,14 +3590,16 @@ function renderPrep() {
 
       btn.addEventListener('click', () => {
 
+        AudioEngine.init();
+
         const r = state.relicChoices[parseInt(btn.getAttribute('data-relic-idx'), 10)];
 
-        if (!r || state.relicTaken) return;
+        if (!r) return;
 
         pushUndo();
         state.relics.push(r); if (r.onAcquire) r.onAcquire(state);
 
-        state.relicTaken = true; playPrepSound('playMerge'); renderPrep();
+        state.relicTaken = true; AudioEngine.playMerge(); renderPrep();
 
       });
 
@@ -3385,7 +3631,7 @@ function renderPrep() {
 
   // Toggle calm Step A (Reward Focus) vs Step B (3-Tab Hub)
 
-  const hasStory = Boolean(ev);
+  const hasStory = Boolean(state.storyStageKey && t.story[state.storyStageKey] && !state.storyResolvedText);
 
   const hasRelic = Boolean(state.relicChoices.length > 0 && !state.relicTaken);
 
@@ -3479,10 +3725,10 @@ function renderPrep() {
       const tier = Number(tierStr);
       const idxs = state.deck.map((c, i) => (c.defId === defId && cardTier(c) === tier) ? i : -1).filter(i => i >= 0);
       if (idxs.length < CARD_MERGE_COUNT || tier >= CARD_MAX_TIER) return;
-      pushUndo();
+      AudioEngine.init(); pushUndo();
       idxs.slice(0, CARD_MERGE_COUNT).sort((a, b) => b - a).forEach(i => state.deck.splice(i, 1));
       state.deck.push(makeCard(defId, tier + 1));
-      playPrepSound('playMerge');
+      AudioEngine.playMerge();
       showToast(t.toastCardMerged(t.cards[defId].name, t.tierStars(tier + 1)));
       renderPrep();
     });
@@ -3493,7 +3739,7 @@ function renderPrep() {
       const tier = Number(tierStr);
       const idx = state.deck.findIndex(c => c.defId === defId && cardTier(c) === tier);
       if (idx < 0 || state.deck.length <= DECK_MIN_SIZE || state.stones < CARD_REMOVE_COST) return;
-      pushUndo();
+      AudioEngine.init(); pushUndo();
       state.deck.splice(idx, 1);
       state.stones -= CARD_REMOVE_COST;
       AudioEngine.playCard(1);
@@ -3684,7 +3930,7 @@ document.getElementById('btn-speed').addEventListener('click', () => {
 
 document.getElementById('btn-paid-draw').addEventListener('click', () => { AudioEngine.init(); paidDraw(); });
 document.getElementById('btn-undo-battle').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
-document.getElementById('btn-undo-prep').addEventListener('click', () => { undoLast(); playPrepSound(); });
+document.getElementById('btn-undo-prep').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
 
 
 
@@ -3705,8 +3951,7 @@ document.querySelectorAll('[data-prep-tab]').forEach(btn => {
 
 document.getElementById('btn-next-battle').addEventListener('click', () => {
 
-  if (state.phase !== 'prep' || prepStep !== 'hub') return;
-  playPrepSound();
+  AudioEngine.init();
 
   state.battleRoute = state.routeChoice || 'std';
 

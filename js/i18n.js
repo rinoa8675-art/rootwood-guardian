@@ -188,9 +188,6 @@ const I18N = {
     blockWord: '막음',
 
     insufficient: ' (조건 부족)',
-    storyContinue: '항로 선택으로',
-    storyRelicFallback: '모든 유물 보유 중 · 체력 최대 40 회복',
-    storyRelicHealed: n => n ? `등불의 온기로 체력을 ${n} 회복했다.` : '등불이 은은하게 빛난다. 이미 체력이 가득하다.',
 
     endWinTitle: '숲의 정화 완료!',
 
@@ -516,9 +513,6 @@ const I18N = {
     blockWord: 'Block',
 
     insufficient: ' (Unavailable)',
-    storyContinue: 'Continue to route',
-    storyRelicFallback: 'All relics owned · heal up to 40 HP',
-    storyRelicHealed: n => n ? `The lantern restores ${n} HP.` : 'The lantern glows softly. Your HP is already full.',
 
     endWinTitle: 'Forest Purified!',
 
@@ -844,9 +838,6 @@ const I18N = {
     blockWord: '格挡',
 
     insufficient: '（条件不足）',
-    storyContinue: '前往路线选择',
-    storyRelicFallback: '遗物已集齐 · 最多恢复40点生命',
-    storyRelicHealed: n => n ? `灯笼恢复了${n}点生命。` : '灯笼柔光微闪，你的生命已满。',
 
     endWinTitle: '根林净化完成！',
 

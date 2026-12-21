@@ -366,12 +366,9 @@ function pickEncounterEnemies(enc, stageIndex) {
 }
 
 
-function unownedStoryRelics(s) {
-  const owned = new Set(s.relics.map(r => r.id));
-  return RELIC_DEFS.filter(r => !owned.has(r.id));
-}
+function applyStoryChoice(stageIdx, choiceIdx) {
 
-function applyStoryChoice(s, stageIdx, choiceIdx) {
+  const s = state;
 
   const ev = T().story[stageIdx];
 
@@ -384,12 +381,8 @@ function applyStoryChoice(s, stageIdx, choiceIdx) {
 
     if (choiceIdx === 0) { s.stones += 35; return ch.r(); }
 
-    const pool = unownedStoryRelics(s);
-    if (!pool.length) {
-      const restored = Math.min(40, Math.max(0, s.stats.maxHp - s.hp));
-      s.hp += restored;
-      return T().storyRelicHealed(Math.round(restored));
-    }
+    const pool = RELIC_DEFS.filter(r => !hasRelic(r.id));
+    if (!pool.length) { s.stones += 40; return ch.r('💎40'); }
     const relic = pool[Math.floor(Math.random() * pool.length)];
     s.relics.push(relic);
     return ch.r(`${relic.icon} ${T().relics[relic.id].name}`);
