@@ -151,7 +151,7 @@ let lastTime = 0;
 
 let particles = [], floaters = [], slashArcs = [];
 
-let impactBursts = [], auraRings = [], windStreaks = [], afterimages = [], speedLines = [], dustPuffs = [];
+let impactBursts = [], auraRings = [], windStreaks = [], afterimages = [], speedLines = [], dustPuffs = [], projectiles = [];
 
 let hitShake = 0, hitStop = 0, heroLunge = 0, heroHurt = 0, heroDodge = 0, heroCritPose = 0;
 let heroAttack = { t: 999, dur: 0.58, hitAt: 0.30, crit: false };
@@ -343,7 +343,7 @@ function undoLast() {
   pendingHits = []; heroAttack = { t: 999, dur: 0.58, hitAt: 0.30, crit: false };
   undoStack = [];
 
-  particles = []; floaters = []; slashArcs = []; impactBursts = []; auraRings = [];
+  particles = []; floaters = []; slashArcs = []; projectiles = []; impactBursts = []; auraRings = [];
   if (state.phase === 'battle') {
     showScreen('battle'); renderKi(); renderBattleStats(); renderHand();
     document.getElementById('battle-stones').textContent = state.stones;
@@ -476,7 +476,8 @@ function newRun(mode) {
 
     enemies: [], relics: [], routeChoice: 'std', battleRoute: 'std', heroAtkCount: 0,
     map: null, currentNodeId: null, selectedNodeId: null, visitedNodeIds: [],
-    spawnQueue: [], battleMobTotal: 0, battleMobSpawned: 0, spawnTimer: 0,
+    waves: [], waveQueue: [], waveIndex: 0, waveTotal: 0, nextWaveTimer: 0,
+    battleMobTotal: 0, battleMobSpawned: 0, spawnTimer: 0, waveHudTimer: 0,
 
     battleActive: false, waveCleared: false, burnTickTimer: 0,
 
@@ -646,9 +647,25 @@ function renderBattleStats() {
   }).join('');
 
   document.getElementById('skull-hp').textContent = state.battleMobTotal ? `${remainingMobs()}/${state.battleMobTotal}` : getAliveEnemies().length;
+  renderWaveHud();
 
 }
 
+
+function renderWaveHud() {
+  const el = document.getElementById('wave-hud');
+  if (!el || !state) return;
+  if (!state.battleMobTotal) { el.textContent = ''; return; }
+  const nextSec = state.waves && state.waves.length
+    ? Math.max(0, Math.ceil(state.nextWaveTimer || 0)) : null;
+  const buffPct = Math.round((battleEnrageMult() - 1) * 100);
+  const debuffs = T().debuffHud(state.heroPoison || 0,
+    Math.ceil(state.heroCurseTimer || 0), Math.ceil(state.heroWeakenTimer || 0),
+    Math.ceil(state.heroBreakTimer || 0));
+  el.textContent = T().waveHud(state.waveIndex || 1, state.waveTotal || 1,
+    remainingMobs(), state.battleMobTotal, getAliveEnemies().length, nextSec, buffPct) +
+    (debuffs ? `\n${debuffs}` : '');
+}
 
 function cardValueText(def) {
   const t = T();
@@ -722,7 +739,8 @@ function buildCardHTML(card, opts = {}) {
 function makeEnemy(ek) {
   const a = ENEMY_ARCHETYPES[ek];
   const spawnIdx = state.battleMobSpawned;
-  const intensity = 1 + Math.min(BALANCE.intensityCap, spawnIdx * BALANCE.intensityPerSpawn);
+  const waveBuff = 1 + Math.max(0, (state.waveIndex || 1) - 1) * BALANCE.waveBuffPerWave;
+  const intensity = (1 + Math.min(BALANCE.intensityCap, spawnIdx * BALANCE.intensityPerSpawn)) * waveBuff;
   const isEliteEnc = state.battleEncType === 'elite';
   const eliteHp = isEliteEnc ? (a.role === 'elite' ? BALANCE.eliteHpMult : BALANCE.escortHpMult) : 1;
   const eliteAtk = isEliteEnc ? (a.role === 'elite' ? BALANCE.eliteAtkMult : BALANCE.escortAtkMult) : 1;
@@ -731,10 +749,8 @@ function makeEnemy(ek) {
   const maxHp = Math.max(8, Math.round(a.hp * fodder * eliteHp * intensity *
     (a.kind === 'boss' ? 1 + state.stageIndex * BALANCE.bossHpScale : (state.battleHpScale || 1))));
   const aliveIdx = getAliveEnemies().length;
-  const heroAnchorX = bW * 0.36;
-  const stopOffset = (a.kind === 'boss' ? 92 : 68) + aliveIdx * 52;
-  const targetX = Math.min(bW - 56, heroAnchorX + stopOffset);
-  const spawnX = Math.min(bW - 30, targetX + 120 + aliveIdx * 24);
+  const stopOffset = (a.kind === 'boss' ? 92 : 64) + Math.floor(aliveIdx / 3) * 44;
+  const spawnX = bW + 46 + (aliveIdx % 3) * 26;
   state.battleMobSpawned++;
   return {
     id: 'e' + spawnIdx, kind: a.kind, role: a.role, behavior: a.behavior,
@@ -752,7 +768,7 @@ function makeEnemy(ek) {
     critChance: (BALANCE.enemyCritChance[a.role] || BALANCE.enemyCritChance.normal) +
       (a.behavior === 'swift' ? 0.05 : 0),
     isEliteLead: isEliteEnc && a.role === 'elite',
-    xPos: spawnX, stopOffset,
+    xPos: spawnX, stopOffset, laneY: [-24, 0, 18][aliveIdx % 3], waveNo: state.waveIndex || 1,
     marchSpeed: a.kind === 'boss' ? 165 : a.behavior === 'swift' ? 300 : a.role === 'tank' ? 175 : 220, knockback: 0,
     shieldHp: a.behavior === 'shield' ? Math.round(maxHp * 0.22) : 0, attackCount: 0, regenTimer: 0, rewardClaimed: false,
     atkTimer: Math.random() * 0.35, burn: hasRelic('ember') ? 4 : 0,
@@ -761,15 +777,30 @@ function makeEnemy(ek) {
 }
 function spawnNextEnemies(count) {
   let spawned = 0;
-  while (spawned < count && state.spawnQueue && state.spawnQueue.length &&
-         getAliveEnemies().length < BALANCE.packCap) {
-    state.enemies.push(makeEnemy(state.spawnQueue.shift()));
+  while (spawned < count && state.waveQueue && state.waveQueue.length &&
+         getAliveEnemies().length < BALANCE.waveAliveCap) {
+    state.enemies.push(makeEnemy(state.waveQueue.shift()));
     spawned++;
   }
   return spawned;
 }
+// Waves arrive on the clock: the next wave marches in whether or not the
+// previous one is dead, so slow clearing stacks simultaneous attackers.
+function startNextWave() {
+  if (!state.waves || !state.waves.length) return false;
+  const wave = state.waves.shift();
+  state.waveIndex = (state.waveTotal - state.waves.length);
+  state.waveQueue = (state.waveQueue || []).concat(wave);
+  state.nextWaveTimer = waveIntervalFor(state.stageIndex, state.waveIndex);
+  state.spawnTimer = BALANCE.waveSpawnGapSec; // first mob steps in at once
+  if (state.waveIndex > 1) showToast(T().waveIncoming(state.waveIndex, state.waveTotal, wave.length), 1800);
+  renderWaveHud();
+  return true;
+}
 function remainingMobs() {
-  return getAliveEnemies().length + (state.spawnQueue ? state.spawnQueue.length : 0);
+  const queued = (state.waveQueue ? state.waveQueue.length : 0) +
+    (state.waves ? state.waves.reduce((a, w) => a + w.length, 0) : 0);
+  return getAliveEnemies().length + queued;
 }
 
 function startBattle() {
@@ -844,15 +875,20 @@ function startBattle() {
   if (bossArt) ensureArt(bossArt.key);
 
   state.heroPoison = 0; state.heroCurseTimer = 0;
+  state.heroWeakenTimer = 0; state.heroBreakTimer = 0;
 
-  // The node is a queue of combo packs (12-20 mobs); only one pack is on
-  // screen at a time and reinforcements march in as the front falls.
-  state.spawnQueue = buildEncounterQueue(enc, tierForLayer(currentMode(), state.stageIndex));
-  state.battleMobTotal = state.spawnQueue.length;
+  // Wave defense: the node is split into timed waves. Wave 1 marches in
+  // now; later waves arrive on the clock even if this one is still alive.
+  state.waves = buildEncounterWaves(enc, tierForLayer(currentMode(), state.stageIndex));
+  state.waveTotal = state.waves.length;
+  state.waveIndex = 0;
+  state.waveQueue = [];
+  state.battleMobTotal = state.waves.reduce((a, w) => a + w.length, 0);
   state.battleMobSpawned = 0;
   state.spawnTimer = 0;
+  state.waveHudTimer = 0;
   state.enemies = [];
-  spawnNextEnemies(BALANCE.packCap);
+  startNextWave();
 
 
   state.drawPile = shuffle([...state.deck]);
@@ -1051,6 +1087,17 @@ function applyTemporaryCard(def) {
   if (type === 'damage') {
     const target = getAliveEnemies()[0];
     if (target) dealDamageToEnemy(target, value, false);
+  } else if (type === 'aoe') {
+    // Temporary strategy card: one effect only, hits every enemy on screen.
+    getAliveEnemies().forEach(enemy => dealDamageToEnemy(enemy, value, false, 0, 0, true));
+  } else if (type === 'back') {
+    // Temporary strategy card: snipes the rearmost enemy, ranged first,
+    // so back-line shooters and debuffers can be removed before they stack.
+    const alive = getAliveEnemies();
+    const target = alive.filter(e => e.behavior === 'ranged')
+      .sort((a, b) => b.xPos - a.xPos)[0] ||
+      alive.slice().sort((a, b) => b.xPos - a.xPos)[0];
+    if (target) dealDamageToEnemy(target, value, false, 0, 0, true);
   } else if (type === 'heal') {
     if (hasRelic('souljar')) value = Math.round(value * 1.5);
     const healed = Math.min(value, state.stats.maxHp - state.hp);
@@ -1265,14 +1312,23 @@ function enemyAttackHero(enemy) {
   enemy.attackT = 0;
   enemy.attackAnim = 1.0;
   enemy.lunge = 0;
-  scheduleHit(ENEMY_ATTACK_HIT_AT, () => resolveEnemyAttack(enemy));
+  if (enemy.behavior === 'ranged') {
+    // Ranged mobs shoot from behind the melee line: a visible projectile
+    // flies to the hero and damage lands when it arrives.
+    const from = getEnemyPos(enemy), to = getHeroPos();
+    projectiles.push({ x0: from.x - 18, y0: from.y - 62 * (enemy.size || 1),
+      x1: to.x + 14, y1: to.y - 58, t: 0, dur: BALANCE.rangedProjectileSec });
+    scheduleHit(BALANCE.rangedProjectileSec, () => resolveEnemyAttack(enemy));
+  } else {
+    scheduleHit(ENEMY_ATTACK_HIT_AT, () => resolveEnemyAttack(enemy));
+  }
 }
 
 function resolveEnemyAttack(enemy) {
 
   if (enemy.dead || !state.battleActive) return;
 
-  enemy.lunge = 1.0;
+  if (enemy.behavior !== 'ranged') enemy.lunge = 1.0;
 
   const hpPos = getHeroPos();
 
@@ -1331,7 +1387,8 @@ function resolveEnemyAttack(enemy) {
 
   const rawEnemyAtk = Math.max(1, Math.round(effectiveAtk));
 
-  let rem = Math.max(Math.ceil(effectiveAtk * 0.4), Math.round(effectiveAtk - state.stats.def));
+  const effDef = state.stats.def * ((state.heroBreakTimer || 0) > 0 ? 0.5 : 1);
+  let rem = Math.max(Math.ceil(effectiveAtk * 0.4), Math.round(effectiveAtk - effDef));
 
   const mitigated = Math.max(0, rawEnemyAtk - rem);
 
@@ -1392,15 +1449,21 @@ function resolveEnemyAttack(enemy) {
   if (state.thorns > 0) dealDamageToEnemy(enemy, state.thorns, false, 0, 0, false);
 
   if (!enemy.dead && rem > 0) {
-    if (enemy.behavior === 'venom') state.heroPoison = Math.min(12, (state.heroPoison || 0) + 2);
+    if (enemy.behavior === 'venom') {
+      // Poison stacks: every venom hit adds stacks, tick damage equals
+      // current stacks, so leaving venom mobs alive melts the hero.
+      state.heroPoison = Math.min(24, (state.heroPoison || 0) + 3);
+      spawnFloater(hpPos.x + 20, hpPos.y - 104, `☠ 독 +3 (${state.heroPoison})`, '#b6f09c', 13, true);
+    }
+    if (enemy.behavior === 'heavy') state.heroBreakTimer = 4;
     if (enemy.behavior === 'drain') {
       const drained = Math.min(enemy.maxHp - enemy.hp, Math.max(2, Math.round(rem * 0.6)));
       enemy.hp += drained;
       if (drained > 0) spawnFloater(getEnemyPos(enemy).x + 18, enemyHeadY(enemy) + 18,
         `♥ +${Math.round(drained)}`, '#5df0a0', 14, true, 'heal');
     }
-    if (enemy.behavior === 'siphon') state.ki = Math.max(0, state.ki - 0.7);
-    if (enemy.behavior === 'curse') state.heroCurseTimer = 3;
+    if (enemy.behavior === 'siphon') { state.ki = Math.max(0, state.ki - 0.7); spawnFloater(hpPos.x + 20, hpPos.y - 104, '기 -0.7', '#c9a7ff', 12, true); }
+    if (enemy.behavior === 'curse') { state.heroCurseTimer = 4; state.heroWeakenTimer = 4; }
   }
 
   renderBattleStats(); checkBattleEnd();
@@ -1420,7 +1483,7 @@ function checkBattleEnd() {
 
   }
 
-  if (getAliveEnemies().length === 0 && (!state.spawnQueue || state.spawnQueue.length === 0)) {
+  if (getAliveEnemies().length === 0 && remainingMobs() === 0) {
 
     state.waveCleared = true; state.battleActive = false;
 
@@ -1504,16 +1567,27 @@ function battleLoop(ts) {
       if (Math.floor(state.ki) !== prevFloor) renderHand();
 
 
-      // Reinforcements march in as the front pack thins out.
-      state.spawnTimer = (state.spawnTimer || 0) + dt;
-      if (state.spawnQueue && state.spawnQueue.length &&
-          getAliveEnemies().length < BALANCE.packCap &&
-          state.spawnTimer >= BALANCE.spawnIntervalSec) {
-        state.spawnTimer = 0;
-        if (spawnNextEnemies(2)) renderBattleStats();
+      // Wave clock: next wave arrives on time even if this one lives.
+      // Clearing everything early pulls it in after a short breather.
+      if (state.waves && state.waves.length) {
+        state.nextWaveTimer = (state.nextWaveTimer || 0) - dt;
+        if (getAliveEnemies().length === 0 && !(state.waveQueue || []).length)
+          state.nextWaveTimer = Math.min(state.nextWaveTimer, BALANCE.waveBreatherSec);
+        if (state.nextWaveTimer <= 0) startNextWave();
       }
+      state.spawnTimer = (state.spawnTimer || 0) + dt;
+      if (state.waveQueue && state.waveQueue.length &&
+          getAliveEnemies().length < BALANCE.waveAliveCap &&
+          state.spawnTimer >= BALANCE.waveSpawnGapSec) {
+        state.spawnTimer = 0;
+        if (spawnNextEnemies(1)) renderBattleStats();
+      }
+      state.waveHudTimer = (state.waveHudTimer || 0) + dt;
+      if (state.waveHudTimer >= 0.25) { state.waveHudTimer = 0; renderWaveHud(); }
 
       state.heroCurseTimer = Math.max(0, (state.heroCurseTimer || 0) - dt);
+      state.heroWeakenTimer = Math.max(0, (state.heroWeakenTimer || 0) - dt);
+      state.heroBreakTimer = Math.max(0, (state.heroBreakTimer || 0) - dt);
       state.heroAtkTimer += state.stats.aspd * (state.heroCurseTimer > 0 ? 0.72 : 1) * dt;
 
       if (state.heroAtkTimer >= 1.0) {
@@ -1530,7 +1604,8 @@ function battleLoop(ts) {
 
           const isCrit = Math.random() * 100 < Math.min(100, state.stats.crit + (hasRelic('feather') ? 8 : 0));
 
-          const rawAtk = state.stats.atk * (currentAbyssRule().heroAtkMult || 1) * (pierce ? 1.4 : 1.0) * (isCrit ? (1.75 + state.critDmgBonus) : 1.0);
+          const rawAtk = state.stats.atk * (currentAbyssRule().heroAtkMult || 1) *
+            ((state.heroWeakenTimer || 0) > 0 ? 0.75 : 1) * (pierce ? 1.4 : 1.0) * (isCrit ? (1.75 + state.critDmgBonus) : 1.0);
 
           const finalDmg = Math.max(1, Math.round(rawAtk - (pierce ? 0 : target.def)));
 
@@ -1561,7 +1636,10 @@ function battleLoop(ts) {
 
       getAliveEnemies().forEach((e, idx) => {
 
-        const dynamicOffset = (e.kind === 'boss' ? 92 : 68) + idx * 52;
+        const lane = idx % 3;
+        e.laneY = (e.laneY || 0) + ([-24, 0, 18][lane] - (e.laneY || 0)) * Math.min(1, dt * 3);
+        const dynamicOffset = (e.kind === 'boss' ? 92 : 64) + Math.floor(idx / 3) * 44 +
+          (e.behavior === 'ranged' ? BALANCE.rangedStopBonus : 0);
 
         const tx = Math.min(bW - 56, heroAnchorX + dynamicOffset);
 
@@ -1589,9 +1667,9 @@ function battleLoop(ts) {
             }
           }
         }
-        // Only the front rank can reach the hero; the rest of the pack
-        // queues behind, so pack size is endurance pressure, not burst.
-        if (idx < BALANCE.frontRank && !e.marching && Math.abs(dist) <= 2 && !attacking) {
+        // Every enemy that has arrived attacks: stacked waves mean
+        // simultaneous hits, not a polite queue.
+        if (!e.marching && Math.abs(dist) <= 2 && !attacking) {
           e.atkTimer += e.aspd * dt;
           if (e.atkTimer >= 1.0) { e.atkTimer -= 1.0; enemyAttackHero(e); }
         }
@@ -1735,9 +1813,10 @@ function getEnemyPos(e) {
   else if (atkT < ENEMY_ATTACK_HIT_AT) atkOff = 16 - 58 * easeOutCubic((atkT - 0.22) / (ENEMY_ATTACK_HIT_AT - 0.22)); // strike in
   else if (atkT < 0.48) atkOff = -42 + 14 * easeInOut((atkT - ENEMY_ATTACK_HIT_AT) / 0.14); // follow-through
   else if (atkT < ENEMY_ATTACK_DUR) atkOff = -28 * (1 - easeInOut((atkT - 0.48) / (ENEMY_ATTACK_DUR - 0.48))); // recover
-  const rawX = (typeof e.xPos === 'number' ? e.xPos : bW * 0.52) + Math.min(14, e.knockback || 0) + atkOff;
+  const rawX = (typeof e.xPos === 'number' ? e.xPos : bW * 0.52) + Math.min(14, e.knockback || 0) +
+    (e.behavior === 'ranged' ? Math.max(0, atkOff) * 0.4 : atkOff);
 
-  return { x: Math.max(bW * 0.41, Math.min(bW - 36, rawX)), y: bH * 0.885 };
+  return { x: Math.max(bW * 0.41, Math.min(bW + 60, rawX)), y: bH * 0.885 + (e.laneY || 0) };
 
 }
 
@@ -1833,6 +1912,11 @@ function spawnDustPuffs(x, y, count = 4) {
 }
 
 function updateEffects(dt) {
+
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const pr = projectiles[i]; pr.t += dt;
+    if (pr.t >= pr.dur) projectiles.splice(i, 1);
+  }
 
   for (let i = floaters.length - 1; i >= 0; i--) { const f = floaters[i]; f.y += f.vy * dt; f.vy *= 0.93; f.life -= dt * 1.15; if (f.life <= 0) floaters.splice(i, 1); }
 
@@ -3059,7 +3143,7 @@ function drawBattleCanvas() {
 
   const hp = getHeroPos(); drawHero(bCtx, hp.x, hp.y, t);
 
-  if (state) state.enemies.forEach(e => { const ep = getEnemyPos(e); drawEnemy(bCtx, e, ep.x, ep.y, t); });
+  if (state) [...state.enemies].sort((a, b) => (a.laneY || 0) - (b.laneY || 0)).forEach(e => { const ep = getEnemyPos(e); drawEnemy(bCtx, e, ep.x, ep.y, t); });
 
   // Nearest plane in front of the combatants (edges only), then effects
   // and damage numbers render above it so readability is untouched.
@@ -3208,6 +3292,22 @@ function drawBattleCanvas() {
 
   }
 
+
+  // Ranged projectiles arcing toward the hero
+  projectiles.forEach(pr => {
+    const k = Math.min(1, pr.t / pr.dur);
+    const x = pr.x0 + (pr.x1 - pr.x0) * k;
+    const y = pr.y0 + (pr.y1 - pr.y0) * k - Math.sin(k * Math.PI) * 26;
+    const px = pr.x0 + (pr.x1 - pr.x0) * Math.max(0, k - 0.09);
+    const py = pr.y0 + (pr.y1 - pr.y0) * Math.max(0, k - 0.09) -
+      Math.sin(Math.max(0, k - 0.09) * Math.PI) * 26;
+    bCtx.save();
+    bCtx.strokeStyle = 'rgba(255,170,80,0.75)'; bCtx.lineWidth = 2.4; bCtx.lineCap = 'round';
+    bCtx.beginPath(); bCtx.moveTo(px, py); bCtx.lineTo(x, y); bCtx.stroke();
+    bCtx.fillStyle = '#ffd9a0'; bCtx.shadowColor = '#ff9a3d'; bCtx.shadowBlur = 9;
+    bCtx.beginPath(); bCtx.arc(x, y, 4.2, 0, Math.PI * 2); bCtx.fill();
+    bCtx.restore();
+  });
 
   // Crisp radial impact starbursts
 

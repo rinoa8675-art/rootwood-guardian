@@ -64,7 +64,7 @@ const I18N = {
     deckSetupTitle: '랜덤 초기 덱', deckRandom: '랜덤 덱',
     deckPackInfo: '랜덤 초기팩 6~8장 · 영구/일시 카드 · 공격·방어 최소 1장씩 · 손패 5장',
     drawBtn: c => `💎${c} 카드 뽑기`, drawBtnFull: '손패 가득 참',
-    tempNames: { damage: '피해', heal: '회복', burn: '화상', shield: '보호막', draw: '뽑기' },
+    tempNames: { damage: '피해', heal: '회복', burn: '화상', shield: '보호막', draw: '뽑기', aoe: '전체 피해', back: '후열 피해' },
 
     deckSetupSub: '6~8장이 랜덤으로 주어집니다. 카드는 추가되지 않습니다.',
 
@@ -76,6 +76,9 @@ const I18N = {
 
     deckSetupPickFirst: '전투 시작 →',
     enrageWarn: '⚠ 적이 분노합니다! 전투가 길어질수록 적 공격력 상승',
+    waveHud: (w, wt, remain, total, alive, nextSec, buffPct) => `웨이브 ${w}/${wt} · 남은 몹 ${remain}/${total} · 화면 ${alive}${nextSec != null ? ` · 다음 웨이브 ${nextSec}초` : ''}${buffPct > 0 ? ` · 적 공격 +${buffPct}%` : ''}`,
+    waveIncoming: (w, wt, n) => `⚠ 웨이브 ${w}/${wt} 접근 중! ${n}마리`,
+    debuffHud: (poison, curse, weaken, brk) => [poison > 0 ? `☠ 독 ${poison}` : '', curse > 0 ? `🌀 저주 ${curse}초` : '', weaken > 0 ? `🔻 약화 ${weaken}초` : '', brk > 0 ? `💥 방어파괴 ${brk}초` : ''].filter(Boolean).join(' · '),
 
 
 
@@ -255,6 +258,10 @@ const I18N = {
 
       aegis: { name: '수호', desc: '피해 막는 막' },
 
+      sweep: { name: '회전베기', desc: '화면의 모든 적 공격' },
+
+      snipe: { name: '후열 저격', desc: '가장 뒤 적(원거리 우선) 공격' },
+
       draw: { name: '뽑기', desc: '덱에서 2장 뽑는다' }
 
     },
@@ -393,7 +400,7 @@ const I18N = {
     deckSetupTitle: 'Random starter deck', deckRandom: 'Random deck',
     deckPackInfo: 'Random starter pack 6-8 cards · permanent/temporary · at least 1 attack & 1 defense · hand of 5',
     drawBtn: c => `💎${c} Draw`, drawBtnFull: 'Hand full',
-    tempNames: { damage: 'Damage', heal: 'Heal', burn: 'Burn', shield: 'Shield', draw: 'Draw' },
+    tempNames: { damage: 'Damage', heal: 'Heal', burn: 'Burn', shield: 'Shield', draw: 'Draw', aoe: 'All-enemy damage', back: 'Back-row damage' },
 
     deckSetupSub: 'You receive a random 6-8 card deck. Cards are never added.',
 
@@ -405,6 +412,9 @@ const I18N = {
 
     deckSetupPickFirst: 'Start battle →',
     enrageWarn: '⚠ Enemies enrage! Their attack rises the longer the battle lasts',
+    waveHud: (w, wt, remain, total, alive, nextSec, buffPct) => `Wave ${w}/${wt} · Left ${remain}/${total} · On screen ${alive}${nextSec != null ? ` · Next wave ${nextSec}s` : ''}${buffPct > 0 ? ` · Enemy ATK +${buffPct}%` : ''}`,
+    waveIncoming: (w, wt, n) => `⚠ Wave ${w}/${wt} incoming! ${n} mobs`,
+    debuffHud: (poison, curse, weaken, brk) => [poison > 0 ? `☠ Poison ${poison}` : '', curse > 0 ? `🌀 Curse ${curse}s` : '', weaken > 0 ? `🔻 Weaken ${weaken}s` : '', brk > 0 ? `💥 Armor break ${brk}s` : ''].filter(Boolean).join(' · '),
 
 
 
@@ -584,6 +594,10 @@ const I18N = {
 
       aegis: { name: 'Root Aegis', desc: 'Gain shield' },
 
+      sweep: { name: 'Whirlwind', desc: 'Hit every enemy on screen' },
+
+      snipe: { name: 'Back-row Snipe', desc: 'Hit the rearmost enemy (ranged first)' },
+
       draw: { name: 'Draw', desc: 'Draw 2 cards' }
 
     },
@@ -722,7 +736,7 @@ const I18N = {
     deckSetupTitle: '随机初始卡组', deckRandom: '随机卡组',
     deckPackInfo: '随机初始包6~8张 · 永久/临时卡 · 攻击·防御各至少1张 · 手牌5张',
     drawBtn: c => `💎${c} 抽牌`, drawBtnFull: '手牌已满',
-    tempNames: { damage: '伤害', heal: '回复', burn: '灼烧', shield: '护盾', draw: '抽牌' },
+    tempNames: { damage: '伤害', heal: '回复', burn: '灼烧', shield: '护盾', draw: '抽牌', aoe: '全体伤害', back: '后排伤害' },
 
     deckSetupSub: '随机获得6~8张卡。不会再加入新卡。',
 
@@ -734,6 +748,9 @@ const I18N = {
 
     deckSetupPickFirst: '开始战斗 →',
     enrageWarn: '⚠ 敌人狂怒！战斗越久，敌人攻击力越高',
+    waveHud: (w, wt, remain, total, alive, nextSec, buffPct) => `波次 ${w}/${wt} · 剩余 ${remain}/${total} · 场上 ${alive}${nextSec != null ? ` · 下一波 ${nextSec}秒` : ''}${buffPct > 0 ? ` · 敌人攻击 +${buffPct}%` : ''}`,
+    waveIncoming: (w, wt, n) => `⚠ 第 ${w}/${wt} 波来袭！${n} 只`,
+    debuffHud: (poison, curse, weaken, brk) => [poison > 0 ? `☠ 中毒 ${poison}` : '', curse > 0 ? `🌀 诅咒 ${curse}秒` : '', weaken > 0 ? `🔻 弱化 ${weaken}秒` : '', brk > 0 ? `💥 破甲 ${brk}秒` : ''].filter(Boolean).join(' · '),
 
 
 
@@ -912,6 +929,10 @@ const I18N = {
       flame: { name: '灯焰', desc: '对敌人造成灼烧' },
 
       aegis: { name: '根护', desc: '获得抵挡伤害的护盾' },
+
+      sweep: { name: '旋风斩', desc: '攻击场上所有敌人' },
+
+      snipe: { name: '后排狙击', desc: '攻击最靠后的敌人（优先远程）' },
 
       draw: { name: '抽牌', desc: '从牌组抽2张' }
 

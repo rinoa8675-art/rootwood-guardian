@@ -101,6 +101,10 @@ const CARD_ICONS = {
 
   aegis: `<svg viewBox="0 0 24 24" fill="none" stroke="#f5cc53" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>`,
 
+  sweep: `<svg viewBox="0 0 24 24" fill="none" stroke="#ff9a5c" stroke-width="2.2" stroke-linecap="round"><path d="M3 18c6-1 12-6 15-13"/><path d="M3 12c5 0 10-3 13-8"/><path d="M6 21c6 0 12-4 15-10"/></svg>`,
+
+  snipe: `<svg viewBox="0 0 24 24" fill="none" stroke="#8ef2cb" stroke-width="2.2" stroke-linecap="round"><circle cx="15" cy="9" r="5"/><path d="M15 2v4M15 12v4M8 9h4M18 9h4"/><path d="M3 21L12 12"/></svg>`,
+
   draw: `<svg viewBox="0 0 24 24" fill="none" stroke="#8ef2cb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="15" rx="2"/><path d="M8 6V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-2"/></svg>`
 
 };
@@ -119,6 +123,8 @@ const CARD_DEFS = {
   drain: { id: 'drain', kind: 'temporary', cost: 2, color: '#a864bd', temp: { type: 'heal', value: 32 } },
   flame: { id: 'flame', kind: 'temporary', cost: 3, color: '#e86b38', temp: { type: 'burn', value: 8 } },
   aegis: { id: 'aegis', kind: 'temporary', cost: 2, color: '#ebd45c', temp: { type: 'shield', value: 36 } },
+  sweep: { id: 'sweep', kind: 'temporary', cost: 3, color: '#ff9a5c', temp: { type: 'aoe', value: 24 } },
+  snipe: { id: 'snipe', kind: 'temporary', cost: 2, color: '#5fd4a8', temp: { type: 'back', value: 58 } },
   draw:  { id: 'draw',  kind: 'temporary', cost: 1, color: '#5fd4a8', temp: { type: 'draw', value: 2 } }
 };
 
@@ -149,30 +155,38 @@ const BALANCE = {
   kiRegen: 0.9,
   startKi: 3,
   maxKi: 10,
-  enemyHpScale: 0.55,
-  enemyAtkScale: 0.07,
+  enemyHpScale: 0.78,
+  enemyAtkScale: 0.10,
   bossAtkScale: 0.05,
   bossHpScale: 0.08,
-  enrageStartSec: 50,
-  enragePerSec: 0.015,
-  enrageCap: 0.5,
+  enrageStartSec: 16,
+  enragePerSec: 0.02,
+  enrageCap: 1.2,
   growthFullCards: 3,
   growthLateMult: 0.2,
   drawCostBase: 6,
   drawCostStep: 6,
-  // Long Racine-style fights: a node is a queue of packs, not 2-3 mobs.
-  // Only a pack is on screen at once and only the front rank can attack,
-  // so 100+ mobs per phase does not mean 100 simultaneous attackers.
-  packCap: 5,
-  frontRank: 3,
-  spawnIntervalSec: 0.9,
+  // Wave defense: a node is split into timed waves. The next wave arrives
+  // on the clock whether or not the current one is cleared, so slow kills
+  // stack up into simultaneous attackers. Every arrived enemy can attack;
+  // stalling also feeds the enrage buff above. Clearing a wave early pulls
+  // the next wave in after a short breather instead of rewarding waiting.
+  waveSize: 5,
+  waveAliveCap: 12,
+  waveIntervalSec: 12,
+  waveIntervalMinSec: 6.5,
+  waveSpawnGapSec: 0.55,
+  waveBreatherSec: 1.2,
+  waveBuffPerWave: 0.06,
+  rangedStopBonus: 118,
+  rangedProjectileSec: 0.55,
   intensityPerSpawn: 0.018,
   intensityCap: 0.55,
   fodderHpMult: { normal: 0.55, tank: 0.8, elite: 1, boss: 1 },
-  enemyAtkMult: 0.42,
-  earlyRampLayers: 5,
-  earlyAtkMult: 0.62,
-  earlyHpMult: 0.85,
+  enemyAtkMult: 0.34,
+  earlyRampLayers: 9,
+  earlyAtkMult: 0.34,
+  earlyHpMult: 0.70,
   cleaveMults: [0.35, 0.2],
   // Elite encounters must feel different, not just pay more: the elite lead
   // (and its escorts) get real stat multipliers, faster attacks, extra
@@ -199,7 +213,7 @@ const STARTER_DECK_MAX = 8;
 // Weighted random pool across permanent and temporary cards.
 const STARTER_CARD_POOL = [
   ['blade', 3], ['gale', 2], ['iron', 3], ['vital', 2],
-  ['keen', 1], ['drain', 1], ['flame', 1], ['aegis', 2], ['draw', 2]
+  ['keen', 1], ['drain', 1], ['flame', 1], ['aegis', 2], ['sweep', 1], ['snipe', 1], ['draw', 2]
 ];
 function pickWeightedCard(random) {
   const total = STARTER_CARD_POOL.reduce((sum, [, w]) => sum + w, 0);
@@ -219,7 +233,7 @@ function buildRandomStarterDeckIds(random = Math.random) {
   const requirements = [
     CARD_IDS.filter(id => CARD_DEFS[id].kind === 'permanent'),
     CARD_IDS.filter(id => CARD_DEFS[id].kind === 'temporary'),
-    ['blade', 'keen', 'flame'],
+    ['blade', 'keen', 'flame', 'sweep', 'snipe'],
     ['iron', 'aegis']
   ];
   for (const required of requirements) {
@@ -277,7 +291,7 @@ const RELIC_DEFS = [
 
 const ENEMY_ARCHETYPES = {
   goblin: { kind: 'goblin', role: 'normal', behavior: 'basic', sprite: 'mob_goblin', tint: 0, motion: 'charge', hp: 58, atk: 8, aspd: 0.52, def: 1, size: 1.0, reward: 3, minStage: 0, maxStage: 3, weight: 10 },
-  moth: { kind: 'moth', role: 'normal', behavior: 'swift', sprite: 'mob_moth', tint: 0, motion: 'hover', hp: 52, atk: 10, aspd: 0.68, def: 0, size: 0.95, reward: 3, minStage: 0, maxStage: 4, weight: 10 },
+  moth: { kind: 'moth', role: 'normal', behavior: 'ranged', sprite: 'mob_moth', tint: 0, motion: 'hover', hp: 52, atk: 10, aspd: 0.68, def: 0, size: 0.95, reward: 3, minStage: 0, maxStage: 4, weight: 10 },
   toad: { kind: 'toad', role: 'normal', behavior: 'venom', sprite: 'mob_toad', tint: 0, motion: 'hop', hp: 92, atk: 11, aspd: 0.44, def: 3, size: 1.15, reward: 5, minStage: 1, maxStage: 5, weight: 10 },
   wolf: { kind: 'wolf', role: 'normal', behavior: 'enrage', sprite: 'mob_wolf', tint: 0, motion: 'stalk', hp: 104, atk: 14, aspd: 0.72, def: 2, size: 1.1, reward: 6, minStage: 2, maxStage: 6, weight: 10 },
   mushroom: { kind: 'mushroom', role: 'normal', behavior: 'curse', sprite: 'mob_mushroom', tint: 0, motion: 'hop', hp: 88, atk: 12, aspd: 0.55, def: 2, size: 1.0, reward: 5, minStage: 2, maxStage: 6, weight: 10 },
@@ -288,7 +302,7 @@ const ENEMY_ARCHETYPES = {
   sproutling: { kind: 'sproutling', role: 'normal', behavior: 'regen', sprite: 'mob_sproutling', tint: 0, motion: 'hop', hp: 54, atk: 8, aspd: 0.5, def: 0, size: 0.94, reward: 4, minStage: 0, maxStage: 2, weight: 10 },
   dewfox: { kind: 'dewfox', role: 'normal', behavior: 'swift', sprite: 'mob_dewfox', tint: 0, motion: 'stalk', hp: 71, atk: 10, aspd: 0.63, def: 2, size: 1.05, reward: 4, minStage: 0, maxStage: 3, weight: 10 },
   barkbeetle: { kind: 'barkbeetle', role: 'tank', behavior: 'shield', sprite: 'mob_barkbeetle', tint: 0, motion: 'stomp', hp: 133, atk: 15, aspd: 0.43, def: 5, size: 1.25, reward: 7, minStage: 0, maxStage: 3, weight: 6 },
-  lanternmoth: { kind: 'lanternmoth', role: 'normal', behavior: 'burst', sprite: 'mob_lanternmoth', tint: 0, motion: 'hover', hp: 59, atk: 9, aspd: 0.55, def: 0, size: 1.01, reward: 4, minStage: 0, maxStage: 4, weight: 10 },
+  lanternmoth: { kind: 'lanternmoth', role: 'normal', behavior: 'ranged', sprite: 'mob_lanternmoth', tint: 0, motion: 'hover', hp: 59, atk: 9, aspd: 0.55, def: 0, size: 1.01, reward: 4, minStage: 0, maxStage: 4, weight: 10 },
   mudfrog: { kind: 'mudfrog', role: 'normal', behavior: 'venom', sprite: 'mob_mudfrog', tint: 0, motion: 'hop', hp: 84, atk: 12, aspd: 0.51, def: 2, size: 0.99, reward: 5, minStage: 1, maxStage: 4, weight: 10 },
   thornrat: { kind: 'thornrat', role: 'normal', behavior: 'swift', sprite: 'mob_thornrat', tint: 0, motion: 'stalk', hp: 78, atk: 9, aspd: 0.64, def: 1, size: 0.97, reward: 5, minStage: 1, maxStage: 4, weight: 10 },
   mossgolem: { kind: 'mossgolem', role: 'tank', behavior: 'regen', sprite: 'mob_mossgolem', tint: 0, motion: 'stomp', hp: 149, atk: 14, aspd: 0.44, def: 4, size: 1.17, reward: 8, minStage: 1, maxStage: 5, weight: 6 },
@@ -296,11 +310,11 @@ const ENEMY_ARCHETYPES = {
   rootserpent: { kind: 'rootserpent', role: 'normal', behavior: 'venom', sprite: 'mob_rootserpent', tint: 0, motion: 'slither', hp: 91, atk: 11, aspd: 0.52, def: 1, size: 1.04, reward: 6, minStage: 2, maxStage: 5, weight: 10 },
   stonecrab: { kind: 'stonecrab', role: 'tank', behavior: 'shield', sprite: 'mob_stonecrab', tint: 0, motion: 'stomp', hp: 171, atk: 16, aspd: 0.49, def: 4, size: 1.24, reward: 9, minStage: 2, maxStage: 6, weight: 6 },
   mistdeer: { kind: 'mistdeer', role: 'normal', behavior: 'evasive', sprite: 'mob_mistdeer', tint: 0, motion: 'stomp', hp: 79, atk: 10, aspd: 0.61, def: 2, size: 1.0, reward: 6, minStage: 2, maxStage: 6, weight: 10 },
-  sporebat: { kind: 'sporebat', role: 'normal', behavior: 'curse', sprite: 'mob_sporebat', tint: 0, motion: 'hover', hp: 73, atk: 12, aspd: 0.57, def: 1, size: 0.98, reward: 6, minStage: 2, maxStage: 6, weight: 10 },
+  sporebat: { kind: 'sporebat', role: 'normal', behavior: 'ranged', sprite: 'mob_sporebat', tint: 0, motion: 'hover', hp: 73, atk: 12, aspd: 0.57, def: 1, size: 0.98, reward: 6, minStage: 2, maxStage: 6, weight: 10 },
   emberimp: { kind: 'emberimp', role: 'normal', behavior: 'burst', sprite: 'mob_emberimp', tint: 0, motion: 'charge', hp: 98, atk: 14, aspd: 0.53, def: 0, size: 0.96, reward: 7, minStage: 3, maxStage: 6, weight: 10 },
   bogwitch: { kind: 'bogwitch', role: 'elite', behavior: 'curse', sprite: 'mob_bogwitch', tint: 0, motion: 'float', hp: 291, atk: 23, aspd: 0.7, def: 5, size: 1.26, reward: 17, minStage: 3, maxStage: 7, weight: 3 },
   ironboar: { kind: 'ironboar', role: 'tank', behavior: 'heavy', sprite: 'mob_ironboar', tint: 0, motion: 'stomp', hp: 181, atk: 17, aspd: 0.46, def: 5, size: 1.27, reward: 10, minStage: 3, maxStage: 7, weight: 6 },
-  graveowl: { kind: 'graveowl', role: 'normal', behavior: 'evasive', sprite: 'mob_graveowl', tint: 0, motion: 'hover', hp: 80, atk: 10, aspd: 0.58, def: 0, size: 1.03, reward: 7, minStage: 3, maxStage: 7, weight: 10 },
+  graveowl: { kind: 'graveowl', role: 'normal', behavior: 'ranged', sprite: 'mob_graveowl', tint: 0, motion: 'hover', hp: 80, atk: 10, aspd: 0.58, def: 0, size: 1.03, reward: 7, minStage: 3, maxStage: 7, weight: 10 },
   bloodvine: { kind: 'bloodvine', role: 'normal', behavior: 'drain', sprite: 'mob_bloodvine', tint: 0, motion: 'slither', hp: 105, atk: 13, aspd: 0.54, def: 2, size: 1.01, reward: 8, minStage: 4, maxStage: 7, weight: 10 },
   ashwolf: { kind: 'ashwolf', role: 'normal', behavior: 'enrage', sprite: 'mob_ashwolf', tint: 0, motion: 'stalk', hp: 99, atk: 15, aspd: 0.5, def: 1, size: 0.99, reward: 8, minStage: 4, maxStage: 8, weight: 10 },
   bellwraith: { kind: 'bellwraith', role: 'elite', behavior: 'siphon', sprite: 'mob_bellwraith', tint: 0, motion: 'hover', hp: 311, atk: 24, aspd: 0.67, def: 3, size: 1.29, reward: 18, minStage: 4, maxStage: 8, weight: 3 },
@@ -311,7 +325,7 @@ const ENEMY_ARCHETYPES = {
   plaguemoth: { kind: 'plaguemoth', role: 'normal', behavior: 'venom', sprite: 'mob_plaguemoth', tint: 0, motion: 'hover', hp: 94, atk: 13, aspd: 0.6, def: 1, size: 1.0, reward: 9, minStage: 5, maxStage: 8, weight: 10 },
   rootknight: { kind: 'rootknight', role: 'elite', behavior: 'heavy', sprite: 'mob_rootknight', tint: 0, motion: 'charge', hp: 374, atk: 30, aspd: 0.6, def: 3, size: 1.3, reward: 20, minStage: 6, maxStage: 8, weight: 3 },
   inkserpent: { kind: 'inkserpent', role: 'normal', behavior: 'curse', sprite: 'mob_inkserpent', tint: 0, motion: 'slither', hp: 113, atk: 13, aspd: 0.52, def: 2, size: 0.96, reward: 10, minStage: 6, maxStage: 8, weight: 10 },
-  frostmoth: { kind: 'frostmoth', role: 'normal', behavior: 'curse', sprite: 'mob_frostmoth', tint: 0, motion: 'hover', hp: 107, atk: 15, aspd: 0.65, def: 1, size: 0.94, reward: 10, minStage: 6, maxStage: 8, weight: 10 },
+  frostmoth: { kind: 'frostmoth', role: 'normal', behavior: 'ranged', sprite: 'mob_frostmoth', tint: 0, motion: 'hover', hp: 107, atk: 15, aspd: 0.65, def: 1, size: 0.94, reward: 10, minStage: 6, maxStage: 8, weight: 10 },
   obsidianturtle: { kind: 'obsidianturtle', role: 'tank', behavior: 'shield', sprite: 'mob_obsidianturtle', tint: 0, motion: 'stomp', hp: 245, atk: 21, aspd: 0.45, def: 4, size: 1.27, reward: 13, minStage: 6, maxStage: 8, weight: 6 },
   soulharvester: { kind: 'soulharvester', role: 'elite', behavior: 'drain', sprite: 'mob_soulharvester', tint: 0, motion: 'hover', hp: 400, atk: 29, aspd: 0.61, def: 5, size: 1.35, reward: 21, minStage: 7, maxStage: 8, weight: 3 },
   thornqueen: { kind: 'thornqueen', role: 'elite', behavior: 'thorns', sprite: 'mob_thornqueen', tint: 0, motion: 'float', hp: 394, atk: 31, aspd: 0.57, def: 4, size: 1.33, reward: 21, minStage: 7, maxStage: 8, weight: 3 },
@@ -323,7 +337,7 @@ const ENEMY_ARCHETYPES = {
   pondspirit: { kind: 'pondspirit', role: 'normal', behavior: 'regen', sprite: 'mob_pondspirit', tint: 0, motion: 'hover', hp: 74, atk: 8, aspd: 0.63, def: 1, size: 1.02, reward: 4, minStage: 0, maxStage: 8, weight: 10 },
   cindertoad: { kind: 'cindertoad', role: 'normal', behavior: 'burst', sprite: 'mob_cindertoad', tint: 0, motion: 'hop', hp: 92, atk: 12, aspd: 0.59, def: 0, size: 1.0, reward: 7, minStage: 3, maxStage: 8, weight: 10 },
   gloomshroom: { kind: 'gloomshroom', role: 'normal', behavior: 'curse', sprite: 'mob_gloomshroom', tint: 0, motion: 'hop', hp: 78, atk: 14, aspd: 0.55, def: 2, size: 0.98, reward: 6, minStage: 2, maxStage: 8, weight: 10 },
-  stormhawk: { kind: 'stormhawk', role: 'normal', behavior: 'swift', sprite: 'mob_stormhawk', tint: 0, motion: 'hover', hp: 88, atk: 12, aspd: 0.51, def: 1, size: 0.96, reward: 8, minStage: 4, maxStage: 8, weight: 10 },
+  stormhawk: { kind: 'stormhawk', role: 'normal', behavior: 'ranged', sprite: 'mob_stormhawk', tint: 0, motion: 'hover', hp: 88, atk: 12, aspd: 0.51, def: 1, size: 0.96, reward: 8, minStage: 4, maxStage: 8, weight: 10 },
   bonebell: { kind: 'bonebell', role: 'elite', behavior: 'thorns', sprite: 'mob_bonebell', tint: 0, motion: 'float', hp: 349, atk: 28, aspd: 0.68, def: 3, size: 1.26, reward: 19, minStage: 5, maxStage: 8, weight: 3 },
   elderroot: { kind: 'elderroot', role: 'elite', behavior: 'enrage', sprite: 'mob_elderroot', tint: 0, motion: 'stomp', hp: 423, atk: 30, aspd: 0.64, def: 5, size: 1.37, reward: 22, minStage: 8, maxStage: 8, weight: 3 }
 };
@@ -351,14 +365,14 @@ const ENCOUNTERS = [
 // mobs crit) rather than a single stat block. Slots name a behavior or a
 // role; the concrete species is drawn from the stage-eligible roster.
 const COMBO_DEFS = {
-  swarm:       { slots: ['swift', 'normal', 'swift', 'normal', 'burst'] },
-  shieldwall:  { slots: ['shield', 'tank', 'curse', 'normal', 'siphon'] },
-  venom:       { slots: ['venom', 'normal', 'venom', 'swift', 'drain'] },
-  curse:       { slots: ['tank', 'curse', 'siphon', 'evasive', 'curse'] },
-  regenThorns: { slots: ['regen', 'thorns', 'tank', 'regen', 'normal'] },
-  burst:       { slots: ['evasive', 'burst', 'swift', 'burst', 'enrage'] },
-  drain:       { slots: ['drain', 'siphon', 'tank', 'drain', 'curse'] },
-  heavy:       { slots: ['heavy', 'tank', 'normal', 'heavy', 'shield'] }
+  swarm:       { slots: ['swift', 'ranged', 'normal', 'swift', 'burst'] },
+  shieldwall:  { slots: ['shield', 'tank', 'ranged', 'curse', 'siphon'] },
+  venom:       { slots: ['venom', 'ranged', 'venom', 'swift', 'drain'] },
+  curse:       { slots: ['tank', 'curse', 'ranged', 'evasive', 'siphon'] },
+  regenThorns: { slots: ['regen', 'ranged', 'tank', 'thorns', 'normal'] },
+  burst:       { slots: ['evasive', 'burst', 'ranged', 'swift', 'enrage'] },
+  drain:       { slots: ['drain', 'ranged', 'tank', 'siphon', 'curse'] },
+  heavy:       { slots: ['heavy', 'tank', 'ranged', 'heavy', 'shield'] }
 };
 const COMBO_IDS = Object.keys(COMBO_DEFS);
 
@@ -368,7 +382,12 @@ function eligibleArchetypes(tier) {
 }
 function drawArchetype(pool, slot, random) {
   let source = pool.filter(a => a.behavior === slot || a.role === slot);
-  if (!source.length) source = pool.filter(a => a.role === 'normal' || a.role === 'tank');
+  // Plain slots must stay plain: ranged/debuff species are normal-role too,
+  // so without this filter they leak into early simple waves.
+  if (['normal','swift','basic','tank'].includes(slot))
+    source = source.filter(a => !['ranged','venom','curse','siphon','drain','thorns'].includes(a.behavior));
+  if (!source.length) source = pool.filter(a => (a.role === 'normal' || a.role === 'tank') &&
+    !['ranged','venom','curse','siphon','drain','thorns'].includes(a.behavior));
   if (!source.length) source = pool;
   if (!source.length) return 'goblin';
   let total = source.reduce((sum, a) => sum + a.weight, 0);
@@ -380,6 +399,17 @@ function drawArchetype(pool, slot, random) {
 // Full mob queue for one map node: mobCount enemies in combo packs.
 // Elite nodes lead with an elite (and field a second one late in higher
 // tiers); boss nodes field the boss first with adds trickling in behind.
+// Combo complexity escalates with tier: early waves are plain melee,
+// then ranged + venom join, then curse/siphon debuffs, then drain/thorns
+// and double-debuff slots. The map combo is the late-game form.
+function slotForTier(slot, tier, slotIdx) {
+  if (tier <= 0 && ['ranged','venom','curse','siphon','drain','thorns'].includes(slot))
+    return slotIdx % 2 ? 'swift' : 'normal';
+  if (tier === 1 && ['curse','siphon','drain','thorns'].includes(slot)) return 'normal';
+  if (tier === 2 && ['drain','thorns'].includes(slot)) return 'venom';
+  if (tier >= 6 && slot === 'normal') return slotIdx % 2 ? 'curse' : 'venom';
+  return slot;
+}
 function buildEncounterQueue(enc, tier, random = Math.random) {
   const total = Math.max(1, enc.mobCount || enc.count || 12);
   const pool = eligibleArchetypes(tier);
@@ -394,14 +424,29 @@ function buildEncounterQueue(enc, tier, random = Math.random) {
       queue.push(drawArchetype(pool, 'elite', random));
       break;
     }
-    queue.push(drawArchetype(pool, combo.slots[slotIdx++ % combo.slots.length], random));
+    const rawSlot = combo.slots[slotIdx % combo.slots.length];
+    queue.push(drawArchetype(pool, slotForTier(rawSlot, tier, slotIdx++), random));
   }
   return queue.slice(0, total);
 }
 
-// Back-compat helper (older callers/tests): first pack of the queue.
+// Split a node queue into timed waves (one combo pack per wave).
+function buildEncounterWaves(enc, tier, random = Math.random) {
+  const queue = buildEncounterQueue(enc, tier, random);
+  const size = BALANCE.waveSize + (tier >= 5 ? 1 : 0);
+  const waves = [];
+  for (let i = 0; i < queue.length; i += size) waves.push(queue.slice(i, i + size));
+  return waves;
+}
+// Seconds until the next wave marches in, regardless of clear speed.
+// Later layers and later waves arrive faster.
+function waveIntervalFor(layer, waveIndex) {
+  return Math.max(BALANCE.waveIntervalMinSec,
+    BALANCE.waveIntervalSec - layer * 0.19 - waveIndex * 0.4);
+}
+// Back-compat helper (older callers/tests): first wave of the queue.
 function pickEncounterEnemies(enc, stageIndex) {
-  return buildEncounterQueue(enc, stageIndex).slice(0, BALANCE.packCap);
+  return buildEncounterQueue(enc, stageIndex).slice(0, BALANCE.waveSize);
 }
 
 
