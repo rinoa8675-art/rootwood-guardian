@@ -115,17 +115,17 @@ const CARD_ICONS = {
 const CARD_DEFS = {
   // Cards are split by kind. A permanent card only raises one permanent
   // stat; a temporary card only applies one immediate battle effect.
-  blade: { id: 'blade', kind: 'permanent', cost: 2, color: '#dc4c59', stat: { atk: 6 } },
-  gale:  { id: 'gale',  kind: 'permanent', cost: 2, color: '#57c268', stat: { aspd: 0.25 } },
-  iron:  { id: 'iron',  kind: 'permanent', cost: 2, color: '#708ca8', stat: { def: 3 } },
-  vital: { id: 'vital', kind: 'permanent', cost: 2, color: '#eb637c', stat: { maxHp: 18 } },
-  keen:  { id: 'keen',  kind: 'temporary', cost: 2, color: '#f09b38', temp: { type: 'damage', value: 36 } },
-  drain: { id: 'drain', kind: 'temporary', cost: 2, color: '#a864bd', temp: { type: 'heal', value: 32 } },
-  flame: { id: 'flame', kind: 'temporary', cost: 3, color: '#e86b38', temp: { type: 'burn', value: 8 } },
-  aegis: { id: 'aegis', kind: 'temporary', cost: 2, color: '#ebd45c', temp: { type: 'shield', value: 36 } },
-  sweep: { id: 'sweep', kind: 'temporary', cost: 3, color: '#ff9a5c', temp: { type: 'aoe', value: 24 } },
-  snipe: { id: 'snipe', kind: 'temporary', cost: 2, color: '#5fd4a8', temp: { type: 'back', value: 58 } },
-  draw:  { id: 'draw',  kind: 'temporary', cost: 1, color: '#5fd4a8', temp: { type: 'draw', value: 2 } }
+  blade: { id: 'blade', rarity: 'common', kind: 'permanent', cost: 2, color: '#dc4c59', stat: { atk: 6 } },
+  gale:  { id: 'gale',  rarity: 'rare', kind: 'permanent', cost: 2, color: '#57c268', stat: { aspd: 0.25 } },
+  iron:  { id: 'iron',  rarity: 'common', kind: 'permanent', cost: 2, color: '#708ca8', stat: { def: 3 } },
+  vital: { id: 'vital', rarity: 'common', kind: 'permanent', cost: 2, color: '#eb637c', stat: { maxHp: 18 } },
+  keen:  { id: 'keen',  rarity: 'common', kind: 'temporary', cost: 2, color: '#f09b38', temp: { type: 'damage', value: 36 } },
+  drain: { id: 'drain', rarity: 'common', kind: 'temporary', cost: 2, color: '#a864bd', temp: { type: 'heal', value: 32 } },
+  flame: { id: 'flame', rarity: 'rare', kind: 'temporary', cost: 3, color: '#e86b38', temp: { type: 'burn', value: 8 } },
+  aegis: { id: 'aegis', rarity: 'common', kind: 'temporary', cost: 2, color: '#ebd45c', temp: { type: 'shield', value: 36 } },
+  sweep: { id: 'sweep', rarity: 'epic', kind: 'temporary', cost: 3, color: '#ff9a5c', temp: { type: 'aoe', value: 24 } },
+  snipe: { id: 'snipe', rarity: 'epic', kind: 'temporary', cost: 2, color: '#5fd4a8', temp: { type: 'back', value: 58 } },
+  draw:  { id: 'draw',  rarity: 'rare', kind: 'temporary', cost: 1, color: '#5fd4a8', temp: { type: 'draw', value: 2 } }
 };
 
 const CARD_IDS = Object.keys(CARD_DEFS);
@@ -137,8 +137,8 @@ const CARD_IDS = Object.keys(CARD_DEFS);
 // one immediate effect. A card never does both, at any tier. There is no
 // post-battle permanent-stat reward choice: growth comes from cards.
 // No free refill: playing a card does NOT draw a replacement. New cards
-// only come from paying stones (paid draw, cost rises each use in the
-// same battle) or from playing a draw card.
+// come from spending ki to draw (Racine-style: ki regen is the limiter,
+// not stones) or from playing a draw card.
 const HAND_SIZE = 5;
 
 // Single source of truth for combat pacing. game.js and tools/balance-sim.js
@@ -152,7 +152,7 @@ const HAND_SIZE = 5;
 //   growthLateMult. A slow defensive deck therefore cannot out-grow a fast
 //   deck just by dragging the same battle out longer.
 const BALANCE = {
-  kiRegen: 0.9,
+  kiRegen: 1.0,
   startKi: 3,
   maxKi: 10,
   enemyHpScale: 0.78,
@@ -162,10 +162,12 @@ const BALANCE = {
   enrageStartSec: 16,
   enragePerSec: 0.02,
   enrageCap: 1.2,
-  growthFullCards: 3,
-  growthLateMult: 0.2,
-  drawCostBase: 6,
-  drawCostStep: 6,
+  growthFullCards: 5,
+  growthLateMult: 0.35,
+  // Card refill costs ki, never stones. Ki regen (0.9/s) is what stops
+  // infinite cycling: draw (1) + play (usually 2) = ~3s per card.
+  kiDrawCost: 1,
+  kiDrawCards: 1,
   // Wave defense: a node is split into timed waves. The next wave arrives
   // on the clock whether or not the current one is cleared, so slow kills
   // stack up into simultaneous attackers. Every arrived enemy can attack;
@@ -187,7 +189,9 @@ const BALANCE = {
   earlyRampLayers: 9,
   earlyAtkMult: 0.34,
   earlyHpMult: 0.70,
-  cleaveMults: [0.35, 0.2],
+  // Basic attack is single-target only. Multi-target hits come from
+  // strategy cards (aoe/back) so deck choices matter against waves.
+  cleaveMults: [],
   // Elite encounters must feel different, not just pay more: the elite lead
   // (and its escorts) get real stat multipliers, faster attacks, extra
   // defense and a much higher crit chance. Enemy crits exist for every
@@ -211,18 +215,37 @@ const CARD_REWARD_SKIP_STONES = 10;
 const STARTER_DECK_MIN = 6;
 const STARTER_DECK_MAX = 8;
 // Weighted random pool across permanent and temporary cards.
+// Rarity gating: advanced-function cards (rare: gale/flame/draw,
+// epic: sweep/snipe strategy cards) are extremely unlikely in the
+// starter pack and early rewards, and only reach full weight deep
+// into a run. Layer 0 multipliers: common 1, rare 0.04, epic 0.01
+// (a 7-card starter pack holds an epic about 0.7% of the time).
 const STARTER_CARD_POOL = [
   ['blade', 3], ['gale', 2], ['iron', 3], ['vital', 2],
   ['keen', 1], ['drain', 1], ['flame', 1], ['aegis', 2], ['sweep', 1], ['snipe', 1], ['draw', 2]
 ];
-function pickWeightedCard(random) {
-  const total = STARTER_CARD_POOL.reduce((sum, [, w]) => sum + w, 0);
+const CARD_RARITY_GATE = {
+  common: { start: 1, perLayer: 0 },
+  rare:   { start: 0.04, perLayer: 0.12 },
+  epic:   { start: 0.01, perLayer: 0.09 }
+};
+function cardRarityMult(id, layer = 0) {
+  const gate = CARD_RARITY_GATE[CARD_DEFS[id].rarity] || CARD_RARITY_GATE.common;
+  return Math.min(1, gate.start + Math.max(0, layer) * gate.perLayer);
+}
+function cardWeightAtLayer(id, layer = 0) {
+  const entry = STARTER_CARD_POOL.find(([pid]) => pid === id);
+  return (entry ? entry[1] : 1) * cardRarityMult(id, layer);
+}
+function pickWeightedCard(random, layer = 0, onlyIds = null) {
+  const pool = STARTER_CARD_POOL.filter(([id]) => !onlyIds || onlyIds.includes(id));
+  const total = pool.reduce((sum, [id]) => sum + cardWeightAtLayer(id, layer), 0);
   let roll = random() * total;
-  for (const [id, weight] of STARTER_CARD_POOL) {
-    roll -= weight;
+  for (const [id] of pool) {
+    roll -= cardWeightAtLayer(id, layer);
     if (roll < 0) return id;
   }
-  return STARTER_CARD_POOL[STARTER_CARD_POOL.length - 1][0];
+  return pool[pool.length - 1][0];
 }
 function buildRandomStarterDeckIds(random = Math.random) {
   const size = STARTER_DECK_MIN +
@@ -238,7 +261,7 @@ function buildRandomStarterDeckIds(random = Math.random) {
   ];
   for (const required of requirements) {
     if (ids.some(id => required.includes(id))) continue;
-    const replacement = required[Math.floor(random() * required.length)];
+    const replacement = pickWeightedCard(random, 0, required);
     let replaceAt = ids.findIndex(id => requirements.every(group =>
       !group.includes(id) || ids.filter(x => group.includes(x)).length > 1));
     if (replaceAt < 0) replaceAt = Math.floor(random() * ids.length);
@@ -254,11 +277,11 @@ function buildRandomStarterDeckIds(random = Math.random) {
 
 // Post-stage reward: distinct weighted choices so the pick is a real
 // deckbuilding decision (add a new effect vs. stack toward a merge).
-function pickCardRewardIds(random = Math.random) {
+function pickCardRewardIds(random = Math.random, layer = 0) {
   const ids = [];
   let guard = 0;
   while (ids.length < CARD_REWARD_CHOICES && guard++ < 100) {
-    const id = pickWeightedCard(random);
+    const id = pickWeightedCard(random, layer);
     if (!ids.includes(id)) ids.push(id);
   }
   for (const id of CARD_IDS) {
@@ -278,7 +301,7 @@ const RELIC_DEFS = [
 
   { id: 'souljar', icon: '🫙' },   // heal cards restore +50% (game.js)
 
-  { id: 'windbell', icon: '🎐' },  // first paid draw each battle is free
+  { id: 'windbell', icon: '🎐' },  // first ki draw each battle is free
 
   { id: 'dagger', icon: '🌙' },
 
@@ -513,7 +536,7 @@ const ABYSS_RULES = [
   { id: 'tempWeak',   tempMult: 0.7 },
   { id: 'growthWeak', growthMult: 0.7 },
   { id: 'hpCap',      startHpCapMult: 0.85 },
-  { id: 'drawPricey', paidDrawMult: 2 },
+  { id: 'drawPricey', kiDrawMult: 2 },
   { id: 'enrageFast', enrageStartSec: 25 },
   { id: 'handSmall',  handSize: 4 },
   { id: 'shieldWeak', shieldMult: 0.5 },

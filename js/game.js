@@ -499,13 +499,13 @@ function newRun(mode) {
 
     mode: selectedMode, phase: 'deck-setup', deckSetupConfirmed: false, stageIndex: 0, stones: 25, lastWon: false,
 
-    stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 125, crit: 10, ls: 0 },
+    stats: { atk: 14, aspd: 1.00, def: 2, maxHp: 125, crit: 10, ls: 0 },
 
     grown: { atk: 0, aspd: 0, def: 0, maxHp: 0 },
 
     hp: 125, shield: 0, thorns: 0, critDmgBonus: 0,
 
-    ki: BALANCE.startKi, maxKi: BALANCE.maxKi, kiRegen: BALANCE.kiRegen, battleTime: 0, cardsPlayedThisBattle: 0, enrageWarned: false, paidDrawsThisBattle: 0,
+    ki: BALANCE.startKi, maxKi: BALANCE.maxKi, kiRegen: BALANCE.kiRegen, battleTime: 0, cardsPlayedThisBattle: 0, enrageWarned: false, kiDrawsThisBattle: 0,
 
     heroAtkTimer: 0, heroAnim: 0,
 
@@ -921,7 +921,7 @@ function startBattle() {
 
   state.drawPile = shuffle([...state.deck]);
 
-  state.hand = []; state.discardPile = []; state.paidDrawsThisBattle = 0;
+  state.hand = []; state.discardPile = []; state.kiDrawsThisBattle = 0;
 
   drawCards(currentHandSize());
 
@@ -985,51 +985,49 @@ function drawCards(count) {
 
 }
 
-function paidDrawCost() {
-  if (hasRelic('windbell') && !(state.paidDrawsThisBattle > 0)) return 0;
-  const base = BALANCE.drawCostBase + (state.paidDrawsThisBattle || 0) * BALANCE.drawCostStep;
-  return base * (currentAbyssRule().paidDrawMult || 1);
+function kiDrawCost() {
+  if (hasRelic('windbell') && !(state.kiDrawsThisBattle > 0)) return 0;
+  return BALANCE.kiDrawCost * (currentAbyssRule().kiDrawMult || 1);
 }
 
-// Paid draw: the only stone-based way to get a new card. Cost rises by
-// drawCostStep each use within a battle, so cards cannot be cycled
-// forever. Playing a card never refills the hand for free.
-function paidDraw() {
+// Ki draw (Racine-style refill): spend ki, not stones, to draw a card.
+// Ki regen is the limiter, so the hand cannot cycle for free, but a
+// starter deck is never stranded with an empty hand and no way back.
+function kiDraw() {
 
   if (!state || !state.battleActive || state.waveCleared) return;
 
   if (state.hand.length >= currentHandSize()) return;
 
-  const cost = paidDrawCost();
+  const cost = kiDrawCost();
 
-  if (state.stones < cost) return;
+  if (state.ki < cost) return;
+
+  if (!state.drawPile.length && !state.discardPile.length) return;
 
   pushUndo();
 
-  state.stones -= cost; state.paidDrawsThisBattle = (state.paidDrawsThisBattle || 0) + 1;
+  state.ki -= cost; state.kiDrawsThisBattle = (state.kiDrawsThisBattle || 0) + 1;
 
-  drawCards(1);
+  drawCards(BALANCE.kiDrawCards);
 
-  document.getElementById('battle-stones').textContent = state.stones;
-
-  AudioEngine.playCard(1); renderHand();
+  AudioEngine.playCard(1); renderHand(); renderKi();
 
 }
 
-function renderPaidDrawBtn() {
+function renderKiDrawBtn() {
 
-  const btn = document.getElementById('btn-paid-draw');
+  const btn = document.getElementById('btn-ki-draw');
 
   if (!btn || !state) return;
 
-  const t = T(), full = state.hand.length >= currentHandSize(), cost = paidDrawCost();
+  const t = T(), full = state.hand.length >= currentHandSize(), cost = kiDrawCost();
 
   btn.textContent = full ? t.drawBtnFull : t.drawBtn(cost);
 
-  btn.disabled = !state.battleActive || state.waveCleared || full || state.stones < cost;
+  btn.disabled = !state.battleActive || state.waveCleared || full || state.ki < cost;
 
 }
-
 
 function renderHand() {
 
@@ -1053,7 +1051,7 @@ function renderHand() {
 
   });
 
-  renderPaidDrawBtn();
+  renderKiDrawBtn();
 
   updateUndoButtons();
 
@@ -1641,14 +1639,9 @@ function battleLoop(ts) {
             const aliveNow = getAliveEnemies();
             const liveTarget = !target.dead ? target : aliveNow[0];
             if (liveTarget) {
+              // Basic attack hits one enemy only. Clearing packs is the
+              // job of strategy cards (aoe/back), not the auto-attack.
               dealDamageToEnemy(liveTarget, finalDmg, isCrit, 0, 0, pierce);
-              // Cleave: the swing carries into the pack behind the target,
-              // which is what makes 12-20 mob nodes clearable at all.
-              const behind = getAliveEnemies().filter(e => e !== liveTarget);
-              BALANCE.cleaveMults.forEach((mult, ci) => {
-                if (behind[ci]) dealDamageToEnemy(behind[ci],
-                  Math.max(1, Math.round(finalDmg * mult)), false, 0, 0, true);
-              });
             }
             renderBattleStats(); checkBattleEnd();
           }, { crit: isCrit });
@@ -3560,7 +3553,7 @@ function enterPrepPhase() {
     if (state.relicTaken) state.stones += 40;
   } else { state.relicChoices = []; state.relicTaken = true; }
 
-  state.cardRewardChoices = pickCardRewardIds();
+  state.cardRewardChoices = pickCardRewardIds(Math.random, clearedLayer);
   state.cardRewardTaken = false;
 
   // The next node is chosen on the map from the nodes this node connects
@@ -4114,7 +4107,7 @@ document.getElementById('btn-speed').addEventListener('click', () => {
 
 });
 
-document.getElementById('btn-paid-draw').addEventListener('click', () => { AudioEngine.init(); paidDraw(); });
+document.getElementById('btn-ki-draw').addEventListener('click', () => { AudioEngine.init(); kiDraw(); });
 document.getElementById('btn-undo-battle').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
 document.getElementById('btn-undo-prep').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
 

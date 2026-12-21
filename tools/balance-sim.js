@@ -1,9 +1,10 @@
 'use strict';
 // Headless auto-play balance simulation for the Racine-length structure:
 // branching node map (30 scenario nodes, 3 phases), each node a queue of
-// combo packs (12-20 mobs, 100+ per phase), pack cap + front-rank attacks,
-// hero cleave, spawn intensity, card reward after every node.
-// Policies: BOT=greedy (default, plays cards + paid draws + path choice),
+// combo packs (12-20 mobs, 100+ per phase), timed waves + simultaneous
+// attacks, single-target basic attack, ki-cost card refill (no stone draw),
+// spawn intensity, card reward after every node.
+// Policies: BOT=greedy (default, plays cards + ki draws + path choice),
 // BOT=nocards (never plays a card: must lose early), BOT=random-path.
 // Usage: node tools/balance-sim.js [runs]   e.g. BOT=nocards node tools/balance-sim.js 200
 const fs = require('fs'), vm = require('vm'), path = require('path');
@@ -13,7 +14,7 @@ vm.createContext(ctx);
 vm.runInContext(src + ';this.__x={CARD_DEFS,HAND_SIZE,buildRandomStarterDeckIds,pickCardRewardIds,ENEMY_ARCHETYPES,buildEncounterQueue,buildEncounterWaves,waveIntervalFor,generateRunMap,encounterFromNode,tierForLayer,BALANCE,CARD_TIER_MULT};', ctx);
 const X = ctx.__x;
 const B = { ...X.BALANCE };
-for (const [env, key] of [['KI_REGEN','kiRegen'],['START_KI','startKi'],['HP_SCALE','enemyHpScale'],['ATK_SCALE','enemyAtkScale'],['ENEMY_ATK_MULT','enemyAtkMult'],['INTENSITY','intensityPerSpawn'],['GROWTH_FULL','growthFullCards'],['GROWTH_LATE','growthLateMult']])
+for (const [env, key] of [['KI_REGEN','kiRegen'],['START_KI','startKi'],['HP_SCALE','enemyHpScale'],['ATK_SCALE','enemyAtkScale'],['ENEMY_ATK_MULT','enemyAtkMult'],['INTENSITY','intensityPerSpawn'],['GROWTH_FULL','growthFullCards'],['GROWTH_LATE','growthLateMult'],['KI_DRAW','kiDrawCost']])
   if (process.env[env] !== undefined) B[key] = parseFloat(process.env[env]);
 const BOT = process.env.BOT || 'greedy';
 if (process.env.FODDER) B.fodderHpMult = { normal: parseFloat(process.env.FODDER), tank: 0.9, elite: 1, boss: 1 };
@@ -81,7 +82,7 @@ function battle(st, node) {
     if (!draw.length) { if (!discard.length) break; draw = shuffle(discard); discard = []; }
     hand.push(draw.pop()); } };
   drawCards(X.HAND_SIZE);
-  let paidDraws = 0, spawnTimer = 0;
+  let kiDraws = 0, spawnTimer = 0;
   st.ki = B.startKi; st.shield = 0; st.permanentPlayed = 0; st.curseT = 0; st.weakenT = 0; st.breakT = 0; st.poison = 0;
   let t = 0, heroTimer = 0, dmgTaken = 0, cardsPlayed = 0;
   const hitEnemy = (e, amount) => {
@@ -135,11 +136,15 @@ function battle(st, node) {
       spawnTimer = 0; spawn(1);
     }
     if (BOT !== 'nocards') {
-      while (hand.length < 2) {
-        const cost = B.drawCostBase + paidDraws * B.drawCostStep;
-        if (st.stones < cost || hand.length >= X.HAND_SIZE) break;
-        if (!draw.length && !discard.length) break;
-        st.stones -= cost; paidDraws++; drawCards(1);
+      // Ki refill, mirroring game.js kiDraw(): 1 ki per card, ki regen is
+      // the limiter. Bot draws when the hand runs low, or with ki to spare,
+      // but keeps enough ki to play a card after drawing when possible.
+      while (hand.length < X.HAND_SIZE && (draw.length || discard.length)) {
+        const cost = B.kiDrawCost;
+        const wantDraw = hand.length <= 2 || st.ki >= cost + 4;
+        if (!wantDraw || st.ki < cost) break;
+        if (hand.length > 0 && st.ki - cost < 1 && hand.some(c => effDef(c).cost <= st.ki)) break;
+        st.ki -= cost; kiDraws++; drawCards(B.kiDrawCards || 1);
       }
       let guard = 0;
       while (guard++ < 6) {
@@ -217,7 +222,7 @@ function chooseNext(st, map, cur) {
 
 function run() {
   const map = X.generateRunMap('scenario');
-  const st = { stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 125 }, hp: 125, ki: B.startKi,
+  const st = { stats: { atk: 14, aspd: 1.00, def: 2, maxHp: 125 }, hp: 125, ki: B.startKi,
     shield: 0, stones: 25, poison: 0, heroAtkCount: 0,
     deck: X.buildRandomStarterDeckIds().map(id => makeCard(id)) };
   let cur = map.layers[0][0];
@@ -232,7 +237,7 @@ function run() {
     st.poison = 0;
     // Card reward: pick the most useful of 3 (merge-aware), skip if weak.
     if (BOT !== 'nocards') {
-      const choices = X.pickCardRewardIds();
+      const choices = X.pickCardRewardIds(Math.random, cur.layer);
       const pref = ['blade', 'sweep', 'iron', 'aegis', 'gale', 'vital', 'snipe', 'keen', 'drain', 'draw', 'flame'];
       const pick = choices.sort((a, b) => pref.indexOf(a) - pref.indexOf(b))[0];
       st.deck.push(makeCard(pick));
