@@ -1,0 +1,37 @@
+name: Unzip wave QA fix (temporary)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/unzip-wave-qa-fix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip fix into repository root
+        run: |
+          set -e
+          rm -rf /tmp/unzip-fix
+          mkdir -p /tmp/unzip-fix
+          unzip -o rootwood-wave-qa-fix.zip -d /tmp/unzip-fix
+          find /tmp/unzip-fix -type f | sort
+          if [ -d /tmp/unzip-fix/rootwood-guardian ]; then
+            SRC=/tmp/unzip-fix/rootwood-guardian
+          else
+            SRC=/tmp/unzip-fix
+          fi
+          cp -a "$SRC"/. ./
+          rm -f rootwood-wave-qa-fix.zip
+          rm -f .github/workflows/unzip-wave-qa-fix.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "웨이브 QA 수정본 적용"
+          git push
