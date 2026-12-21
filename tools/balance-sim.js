@@ -92,7 +92,15 @@ function battle(st, node) {
     if (e.hp <= 0 && !e.dead) { e.dead = true; st.stones += e.reward || 0; }
   };
   const playCard = card => {
-    const def = effDef(card);
+    let def = effDef(card);
+    // Mirror game.js tempCardScale: offense follows enemy HP curve^0.75,
+    // heal/shield enemy ATK curve^0.35, normalized to layer 0 (draw flat).
+    if (def.kind === 'temporary' && def.temp.type !== 'draw') {
+      const offense = ['damage', 'aoe', 'back', 'burn'].includes(def.temp.type);
+      const ratio = offense ? hpScale / B.earlyHpMult : atkScale / B.earlyAtkMult;
+      const mult = Math.pow(ratio, offense ? 0.75 : 0.35);
+      def = { ...def, temp: { type: def.temp.type, value: Math.max(1, Math.round(def.temp.value * mult)) } };
+    }
     st.ki -= def.cost;
     hand.splice(hand.indexOf(card), 1); discard.push(card);
     cardsPlayed++;

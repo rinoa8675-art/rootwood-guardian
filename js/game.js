@@ -286,6 +286,45 @@ function effectiveCardDef(card) {
   return def;
 }
 
+// Enemy HP/ATK growth curves for a map layer (single source: startBattle
+// spawns with these, temporary cards scale off the same curves).
+function enemyCurveScales(stageIndex) {
+  let hpScale = 1 + stageIndex * BALANCE.enemyHpScale;
+  let atkScale = 1 + stageIndex * BALANCE.enemyAtkScale;
+  if (currentMode() === 'endless') {
+    const m = endlessEnemyMult(stageIndex);
+    hpScale *= m; atkScale *= m;
+  } else if (currentMode() === 'abyss') {
+    const m = abyssEnemyMult(stageIndex);
+    hpScale *= m; atkScale *= m;
+  }
+  const ramp = Math.min(1, stageIndex / BALANCE.earlyRampLayers);
+  hpScale *= BALANCE.earlyHpMult + (1 - BALANCE.earlyHpMult) * ramp;
+  atkScale *= BALANCE.earlyAtkMult + (1 - BALANCE.earlyAtkMult) * ramp;
+  return { hpScale, atkScale };
+}
+
+// Temporary cards keep a meaningful share of late-game enemy stats instead
+// of a flat early-game number: offense (damage/aoe/back/burn) follows the
+// enemy HP curve, heal/shield the enemy ATK curve, both damped by an
+// exponent so they support permanent growth rather than replacing it
+// (full-curve scaling tripled the greedy-bot clear rate in simulation).
+// Normalized by the layer-0 curve, so the first node plays exactly as
+// before in every mode. Draw is unscaled; still one effect per card.
+const TEMP_OFFENSE_EXP = 0.75;
+const TEMP_DEFENSE_EXP = 0.35;
+function tempCardScale(type) {
+  if (type === 'draw' || !state) return 1;
+  const cur = enemyCurveScales(state.stageIndex || 0);
+  const base = enemyCurveScales(0);
+  const offense = type === 'damage' || type === 'aoe' || type === 'back' || type === 'burn';
+  const ratio = offense ? cur.hpScale / base.hpScale : cur.atkScale / base.atkScale;
+  return Math.pow(ratio, offense ? TEMP_OFFENSE_EXP : TEMP_DEFENSE_EXP);
+}
+function scaledTempValue(def) {
+  return Math.max(1, Math.round(def.temp.value * tempCardScale(def.temp.type)));
+}
+
 function buildRandomStarterDeck() {
   return buildRandomStarterDeckIds().map(defId => makeCard(defId));
 }
@@ -677,7 +716,7 @@ function cardValueText(def) {
   }
   const name = t.tempNames[def.temp.type];
   if (def.temp.type === 'draw') return `${t.cardKind.temporary} ${name} ${def.temp.value}`;
-  return `${t.cardKind.temporary} ${name} ${def.temp.value}`;
+  return `${t.cardKind.temporary} ${name} ${scaledTempValue(def)}`;
 }
 
 function buildCardHTML(card, opts = {}) {
@@ -856,18 +895,7 @@ function startBattle() {
   // Enemy scaling by map layer (30 scenario layers): HP grows faster
   // than attack so late fights stay long without one-shotting the hero.
   // Endless/abyss compound on top of the same layer curve.
-  let hpScale = 1 + state.stageIndex * BALANCE.enemyHpScale;
-  let atkScale = 1 + state.stageIndex * BALANCE.enemyAtkScale;
-  if (currentMode() === 'endless') {
-    const m = endlessEnemyMult(state.stageIndex);
-    hpScale *= m; atkScale *= m;
-  } else if (currentMode() === 'abyss') {
-    const m = abyssEnemyMult(state.stageIndex);
-    hpScale *= m; atkScale *= m;
-  }
-  const ramp = Math.min(1, state.stageIndex / BALANCE.earlyRampLayers);
-  hpScale *= BALANCE.earlyHpMult + (1 - BALANCE.earlyHpMult) * ramp;
-  atkScale *= BALANCE.earlyAtkMult + (1 - BALANCE.earlyAtkMult) * ramp;
+  const { hpScale, atkScale } = enemyCurveScales(state.stageIndex);
   state.battleHpScale = hpScale; state.battleAtkScale = atkScale;
   state.battleEncType = enc.type;
   const bossArt = enc.type === 'boss' ? bossArtFor(currentMode(), state.stageIndex) : null;
@@ -1081,7 +1109,7 @@ function applyTemporaryCard(def) {
   const pos = getHeroPos();
   const { type } = def.temp;
   const rule = currentAbyssRule();
-  let value = def.temp.value;
+  let value = scaledTempValue(def);
   if (type !== 'draw') value = Math.max(1, Math.round(value * (rule.tempMult || 1)));
   if (type === 'shield') value = Math.max(1, Math.round(value * (rule.shieldMult || 1)));
   if (type === 'damage') {
@@ -2894,7 +2922,10 @@ function drawEnemy(ctx, e, x, y, t) {
     ctx.textAlign = 'center';
     ctx.fillStyle = e.role === 'elite' ? '#ffb03a' : 'rgba(255,255,255,0.92)';
     const nameText = e.bossNo ? T().bossName(e.bossNo) : (T().enemies[e.kind] || e.kind);
-    ctx.fillText(e.role === 'elite' ? `★${T().tags.elite} ${nameText}` : nameText, x, barY - 6);
+    // Wave stacks pile names on one spot: when crowded, keep only
+    // elite/boss names (HP bars stay) so the stack stays readable.
+    if (getAliveEnemies().length <= 4 || e.role !== 'normal')
+      ctx.fillText(e.role === 'elite' ? `★${T().tags.elite} ${nameText}` : nameText, x, barY - 6);
 
     return;
 

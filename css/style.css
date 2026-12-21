@@ -318,7 +318,7 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
   padding: 3px 8px; border-radius: 9px; max-width: 78vw; text-align: right;
   background: rgba(14, 18, 24, 0.86); border: 1px solid rgba(245, 200, 91, 0.55);
   color: #ffe9b0; font-size: 11px; font-weight: 800; line-height: 1.35;
-  font-variant-numeric: tabular-nums; backdrop-filter: blur(6px); white-space: pre-line;
+  font-variant-numeric: tabular-nums; backdrop-filter: blur(6px); white-space: pre-line; word-break: keep-all;
 }
 .wave-hud:empty { display: none; }
 
