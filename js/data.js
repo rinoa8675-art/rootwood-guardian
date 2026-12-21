@@ -146,20 +146,34 @@ const HAND_SIZE = 5;
 //   growthLateMult. A slow defensive deck therefore cannot out-grow a fast
 //   deck just by dragging the same battle out longer.
 const BALANCE = {
-  kiRegen: 0.72,
-  startKi: 2,
+  kiRegen: 0.9,
+  startKi: 3,
   maxKi: 10,
-  enemyHpScale: 0.05,
-  enemyAtkScale: 0.03,
+  enemyHpScale: 0.55,
+  enemyAtkScale: 0.07,
   bossAtkScale: 0.05,
   bossHpScale: 0.08,
-  enrageStartSec: 9,
-  enragePerSec: 0.04,
-  enrageCap: 0.7,
+  enrageStartSec: 50,
+  enragePerSec: 0.015,
+  enrageCap: 0.5,
   growthFullCards: 3,
-  growthLateMult: 0.35,
-  drawCostBase: 5,
-  drawCostStep: 5,
+  growthLateMult: 0.2,
+  drawCostBase: 6,
+  drawCostStep: 6,
+  // Long Racine-style fights: a node is a queue of packs, not 2-3 mobs.
+  // Only a pack is on screen at once and only the front rank can attack,
+  // so 100+ mobs per phase does not mean 100 simultaneous attackers.
+  packCap: 5,
+  frontRank: 3,
+  spawnIntervalSec: 0.9,
+  intensityPerSpawn: 0.018,
+  intensityCap: 0.55,
+  fodderHpMult: { normal: 0.55, tank: 0.8, elite: 1, boss: 1 },
+  enemyAtkMult: 0.42,
+  earlyRampLayers: 5,
+  earlyAtkMult: 0.62,
+  earlyHpMult: 0.85,
+  cleaveMults: [0.35, 0.2],
   // Elite encounters must feel different, not just pay more: the elite lead
   // (and its escorts) get real stat multipliers, faster attacks, extra
   // defense and a much higher crit chance. Enemy crits exist for every
@@ -317,61 +331,83 @@ const ENEMY_ARCHETYPES = {
 const ENEMY_IDS = Object.keys(ENEMY_ARCHETYPES);
 
 
+// Legacy 9-name biome table; the run itself is a branching node map
+// (see generateRunMap below), not this linear list.
 const ENCOUNTERS = [
-
-  { type: 'normal', stones: 32, count: 2, enemies: ['goblin'] },
-
-  { type: 'normal', stones: 36, count: 2, enemies: ['moth', 'goblin'] },
-
-  { type: 'event', stones: 40, count: 2, enemies: ['toad'] },
-
-  { type: 'elite', stones: 62, count: 2, enemies: ['sentinel'] },
-
-  { type: 'normal', stones: 44, count: 3, enemies: ['wolf', 'moth'] },
-
-  { type: 'event', stones: 48, count: 3, enemies: ['mushroom', 'wolf'] },
-
-  { type: 'elite', stones: 72, count: 2, enemies: ['fox'] },
-
-  { type: 'normal', stones: 55, count: 3, enemies: ['turtle', 'goblin'] },
-
-  { type: 'boss', stones: 100, count: 3, enemies: ['boss'] }
-
+  { type: 'normal', stones: 32, count: 12, enemies: ['goblin'] },
+  { type: 'normal', stones: 36, count: 13, enemies: ['moth', 'goblin'] },
+  { type: 'event', stones: 40, count: 13, enemies: ['toad'] },
+  { type: 'elite', stones: 62, count: 16, enemies: ['sentinel'] },
+  { type: 'normal', stones: 44, count: 14, enemies: ['wolf', 'moth'] },
+  { type: 'event', stones: 48, count: 14, enemies: ['mushroom', 'wolf'] },
+  { type: 'elite', stones: 72, count: 17, enemies: ['fox'] },
+  { type: 'normal', stones: 55, count: 15, enemies: ['turtle', 'goblin'] },
+  { type: 'boss', stones: 100, count: 16, enemies: ['boss'] }
 ];
 
+// Enemy pack combinations. A battle queue repeats a 5-slot pack pattern
+// with rising intensity, so the threat is the combination (shield wall in
+// front of curse/siphon, regen behind thorns, venom stacking while swift
+// mobs crit) rather than a single stat block. Slots name a behavior or a
+// role; the concrete species is drawn from the stage-eligible roster.
+const COMBO_DEFS = {
+  swarm:       { slots: ['swift', 'normal', 'swift', 'normal', 'burst'] },
+  shieldwall:  { slots: ['shield', 'tank', 'curse', 'normal', 'siphon'] },
+  venom:       { slots: ['venom', 'normal', 'venom', 'swift', 'drain'] },
+  curse:       { slots: ['tank', 'curse', 'siphon', 'evasive', 'curse'] },
+  regenThorns: { slots: ['regen', 'thorns', 'tank', 'regen', 'normal'] },
+  burst:       { slots: ['evasive', 'burst', 'swift', 'burst', 'enrage'] },
+  drain:       { slots: ['drain', 'siphon', 'tank', 'drain', 'curse'] },
+  heavy:       { slots: ['heavy', 'tank', 'normal', 'heavy', 'shield'] }
+};
+const COMBO_IDS = Object.keys(COMBO_DEFS);
 
-// Weighted stage pool: every archetype declares minStage/maxStage/role/weight.
-// Boss stage always leads with the boss, then draws two late-stage adds.
-function pickEncounterEnemies(enc, stageIndex) {
-  const eligible = ENEMY_IDS.map(id => ENEMY_ARCHETYPES[id])
-    .filter(a => a.role !== 'boss' && stageIndex >= a.minStage && stageIndex <= a.maxStage);
-  const picked = [];
-  const draw = roles => {
-    const pool = eligible.filter(a => roles.includes(a.role) && !picked.includes(a.kind));
-    const source = pool.length ? pool : eligible.filter(a => !picked.includes(a.kind));
-    if (!source.length) return null;
-    let total = source.reduce((sum, a) => sum + a.weight, 0);
-    let roll = Math.random() * total;
-    for (const a of source) { roll -= a.weight; if (roll <= 0) return a.kind; }
-    return source[source.length - 1].kind;
-  };
-  if (enc.type === 'boss') picked.push('boss');
-  else if (enc.type === 'elite') { const elite = draw(['elite']); if (elite) picked.push(elite); }
-  while (picked.length < (enc.count || enc.enemies.length)) {
-    const kind = draw(enc.type === 'elite' || enc.type === 'boss' ? ['normal', 'tank'] : ['normal', 'tank', 'elite']);
-    if (!kind) break;
-    picked.push(kind);
+function eligibleArchetypes(tier) {
+  return ENEMY_IDS.map(id => ENEMY_ARCHETYPES[id])
+    .filter(a => a.role !== 'boss' && tier >= a.minStage && tier <= a.maxStage);
+}
+function drawArchetype(pool, slot, random) {
+  let source = pool.filter(a => a.behavior === slot || a.role === slot);
+  if (!source.length) source = pool.filter(a => a.role === 'normal' || a.role === 'tank');
+  if (!source.length) source = pool;
+  if (!source.length) return 'goblin';
+  let total = source.reduce((sum, a) => sum + a.weight, 0);
+  let roll = random() * total;
+  for (const a of source) { roll -= a.weight; if (roll <= 0) return a.kind; }
+  return source[source.length - 1].kind;
+}
+
+// Full mob queue for one map node: mobCount enemies in combo packs.
+// Elite nodes lead with an elite (and field a second one late in higher
+// tiers); boss nodes field the boss first with adds trickling in behind.
+function buildEncounterQueue(enc, tier, random = Math.random) {
+  const total = Math.max(1, enc.mobCount || enc.count || 12);
+  const pool = eligibleArchetypes(tier);
+  const combo = COMBO_DEFS[enc.combo] || COMBO_DEFS.swarm;
+  const queue = [];
+  if (enc.type === 'boss') queue.push('boss');
+  else if (enc.type === 'elite') queue.push(drawArchetype(pool, 'elite', random));
+  let slotIdx = 0;
+  while (queue.length < total) {
+    // A second elite closes elite nodes from tier 3 up.
+    if (enc.type === 'elite' && tier >= 3 && queue.length === total - 1) {
+      queue.push(drawArchetype(pool, 'elite', random));
+      break;
+    }
+    queue.push(drawArchetype(pool, combo.slots[slotIdx++ % combo.slots.length], random));
   }
-  return picked.length ? picked : [...enc.enemies];
+  return queue.slice(0, total);
+}
+
+// Back-compat helper (older callers/tests): first pack of the queue.
+function pickEncounterEnemies(enc, stageIndex) {
+  return buildEncounterQueue(enc, stageIndex).slice(0, BALANCE.packCap);
 }
 
 
-function unownedStoryRelics(s) {
-  const owned = new Set(s.relics.map(r => r.id));
-  return RELIC_DEFS.filter(r => !owned.has(r.id));
-}
+function applyStoryChoice(stageIdx, choiceIdx) {
 
-function applyStoryChoice(s, stageIdx, choiceIdx) {
+  const s = state;
 
   const ev = T().story[stageIdx];
 
@@ -384,12 +420,8 @@ function applyStoryChoice(s, stageIdx, choiceIdx) {
 
     if (choiceIdx === 0) { s.stones += 35; return ch.r(); }
 
-    const pool = unownedStoryRelics(s);
-    if (!pool.length) {
-      const restored = Math.min(40, Math.max(0, s.stats.maxHp - s.hp));
-      s.hp += restored;
-      return T().storyRelicHealed(Math.round(restored));
-    }
+    const pool = RELIC_DEFS.filter(r => !hasRelic(r.id));
+    if (!pool.length) { s.stones += 40; return ch.r('💎40'); }
     const relic = pool[Math.floor(Math.random() * pool.length)];
     s.relics.push(relic);
     return ch.r(`${relic.icon} ${T().relics[relic.id].name}`);
@@ -417,83 +449,166 @@ function applyStoryChoice(s, stageIdx, choiceIdx) {
 }
 
 
-/* ================= MODES: SCENARIO / ENDLESS / ABYSS ================= */
-// Scenario: the 9-stage story. Endless: infinite stages, enemies grow a
-// fixed % every stage and a boss appears every 5th stage. Abyss: 10 stages
-// unlocked by the scenario ending; each stage adds an ally penalty rule
-// plus a fixed enemy buff.
+/* ================= MODES & BRANCHING NODE MAP ================= */
+// Racine structure: a run is a path chosen node by node on a branching
+// map, not a fixed ladder. Scenario = 3 phases x 10 layers = 30 nodes;
+// every phase fields 100+ mobs along any path (12-20 per node). Abyss =
+// 20 layers with an ally penalty that changes every 2 layers. Endless
+// generates map chunks forever, boss every 10 layers. Node types:
+// normal / elite (relic) / event (extra stones, curse combos) /
+// rest (fewer mobs, heal after) / shop (fewer mobs, extra stones) / boss.
 const MODES = {
-  scenario: { stages: 9 },
-  endless: { stages: Infinity, enemyGrowth: 0.08, bossEvery: 5 },
-  abyss: { stages: 10, enemyBuffPerStage: 0.08 }
+  scenario: { stages: 30, phaseLayers: 10 },
+  endless: { stages: Infinity, enemyGrowth: 0.035, bossEvery: 10 },
+  abyss: { stages: 20, enemyBuffPerStage: 0.04 }
 };
 
-// Abyss ally penalties, one per stage (enemy buff is separate, see
-// abyssEnemyMult). Only the listed knob is penalised each stage.
 const ABYSS_RULES = [
   { id: 'kiSlow',     kiRegenMult: 0.85 },
   { id: 'tempWeak',   tempMult: 0.7 },
   { id: 'growthWeak', growthMult: 0.7 },
   { id: 'hpCap',      startHpCapMult: 0.85 },
   { id: 'drawPricey', paidDrawMult: 2 },
-  { id: 'enrageFast', enrageStartSec: 6 },
+  { id: 'enrageFast', enrageStartSec: 25 },
   { id: 'handSmall',  handSize: 4 },
   { id: 'shieldWeak', shieldMult: 0.5 },
   { id: 'atkWeak',    heroAtkMult: 0.85 },
   { id: 'abyssCore',  kiRegenMult: 0.75, growthMult: 0.75 }
 ];
 function abyssRule(stageIndex) {
-  return ABYSS_RULES[Math.min(stageIndex, ABYSS_RULES.length - 1)];
+  return ABYSS_RULES[Math.min(Math.floor(stageIndex / 2), ABYSS_RULES.length - 1)];
 }
-// Enemy buff in abyss: +8% compounding per stage (stage 1 = x1.08).
 function abyssEnemyMult(stageIndex) {
   return Math.pow(1 + MODES.abyss.enemyBuffPerStage, stageIndex + 1);
 }
-// Endless enemies: +8% compounding per stage (stage 1 = x1.00).
 function endlessEnemyMult(stageIndex) {
   return Math.pow(1 + MODES.endless.enemyGrowth, stageIndex);
 }
+// Roster/background tier 0-8 for a map layer.
+function tierForLayer(mode, layer) {
+  if (mode === 'scenario') return Math.min(8, Math.floor(layer / MODES.scenario.stages * 9));
+  if (mode === 'abyss') return Math.min(8, Math.floor(layer / MODES.abyss.stages * 9));
+  return Math.min(8, Math.floor(layer / 4));
+}
+function phaseForLayer(mode, layer) {
+  return mode === 'scenario' ? Math.floor(layer / MODES.scenario.phaseLayers) + 1 : 1;
+}
 
-function getEncounter(mode, stageIndex) {
-  if (mode === 'scenario') return ENCOUNTERS[stageIndex];
-  if (mode === 'endless') {
-    const n = stageIndex + 1;
-    if (n % MODES.endless.bossEvery === 0) {
-      return { type: 'boss', stones: 70 + stageIndex * 4, count: 3, enemies: ['boss'] };
-    }
-    if (n % MODES.endless.bossEvery === 3) {
-      return { type: 'elite', stones: 55 + stageIndex * 3, count: 2, enemies: ['sentinel'] };
-    }
-    return { type: 'normal', stones: 34 + stageIndex * 3,
-             count: stageIndex >= 9 ? 3 : 2, enemies: ['goblin'] };
+function nodeMobCount(type, layer, random) {
+  const grow = Math.floor(layer / 5);
+  if (type === 'boss') return 22 + grow;
+  if (type === 'elite') return 24 + grow + Math.floor(random() * 4);
+  if (type === 'rest') return 13 + grow;
+  if (type === 'shop') return 15 + grow;
+  if (type === 'event') return 20 + grow + Math.floor(random() * 4);
+  return 18 + grow + Math.floor(random() * 5);
+}
+function nodeStones(type, layer) {
+  const base = { normal: 26, elite: 48, event: 44, rest: 14, shop: 40, boss: 90 }[type] || 26;
+  return base + layer * 2;
+}
+function pickNodeType(mode, layer, random) {
+  const inPhase = layer % 10;
+  if (mode === 'scenario' && inPhase === 9) return 'boss';
+  if (mode === 'abyss' && (layer === 9 || layer === 19)) return 'boss';
+  if (mode === 'endless' && layer > 0 && (layer + 1) % MODES.endless.bossEvery === 0) return 'boss';
+  if (layer === 0) return 'normal';
+  if (inPhase === 8) return ['rest', 'shop', 'elite'][Math.floor(random() * 3)];
+  const roll = random();
+  if (roll < 0.16) return 'elite';
+  if (roll < 0.28) return 'event';
+  if (roll < 0.38) return 'rest';
+  if (roll < 0.46) return 'shop';
+  return 'normal';
+}
+
+// Generate map layers [fromLayer, fromLayer+count). Each layer has up to
+// 3 lanes; edges go to the same or an adjacent lane of the next layer and
+// every node is guaranteed an incoming edge. Boss layers are single-lane
+// so every path converges on the phase boss.
+function generateMapLayers(mode, fromLayer, count, random = Math.random) {
+  const layers = [];
+  for (let li = 0; li < count; li++) {
+    const layer = fromLayer + li;
+    const type0 = pickNodeType(mode, layer, random);
+    const lanes = (layer === 0 || type0 === 'boss') ? [1] : [0, 1, 2];
+    const nodes = lanes.map(lane => {
+      const type = lane === 1 ? type0 : pickNodeType(mode, layer, random);
+      return {
+        id: `n${layer}-${lane}`, layer, lane, type,
+        combo: COMBO_IDS[Math.floor(random() * COMBO_IDS.length)],
+        mobCount: nodeMobCount(type, layer, random),
+        stones: nodeStones(type, layer),
+        next: []
+      };
+    });
+    layers.push(nodes);
   }
-  // abyss: 10 stages, elite at 3/7, boss at 5/10
-  const n = stageIndex + 1;
-  if (n === 5 || n === 10) return { type: 'boss', stones: 90 + stageIndex * 6, count: 3, enemies: ['boss'] };
-  if (n === 3 || n === 7) return { type: 'elite', stones: 70 + stageIndex * 4, count: 2, enemies: ['sentinel'] };
-  return { type: 'normal', stones: 44 + stageIndex * 4, count: 3, enemies: ['wolf'] };
+  for (let li = 0; li < layers.length - 1; li++) {
+    for (const node of layers[li]) {
+      node.next = layers[li + 1]
+        .filter(n => Math.abs(n.lane - node.lane) <= 1)
+        .map(n => n.id);
+    }
+    // Guarantee reachability of every next-layer node.
+    for (const nextNode of layers[li + 1]) {
+      if (!layers[li].some(n => n.next.includes(nextNode.id))) {
+        const nearest = layers[li].reduce((a, b) =>
+          Math.abs(b.lane - nextNode.lane) < Math.abs(a.lane - nextNode.lane) ? b : a);
+        nearest.next.push(nextNode.id);
+      }
+    }
+  }
+  return layers;
+}
+function generateRunMap(mode, random = Math.random) {
+  const count = mode === 'endless' ? 30 : MODES[mode].stages;
+  return { layers: generateMapLayers(mode, 0, count, random) };
+}
+function mapNodeById(map, id) {
+  if (!map) return null;
+  for (const layer of map.layers) {
+    const found = layer.find(n => n.id === id);
+    if (found) return found;
+  }
+  return null;
+}
+// Encounter object for a map node (what startBattle consumes).
+function encounterFromNode(node) {
+  if (!node) return { type: 'normal', stones: 26, mobCount: 12, count: 12, combo: 'swarm', enemies: ['goblin'] };
+  return { type: node.type, stones: node.stones, mobCount: node.mobCount,
+           count: node.mobCount, combo: node.combo, nodeId: node.id,
+           layer: node.layer, enemies: ['goblin'] };
+}
+function getEncounter(mode, stageIndex) {
+  // Fallback when no map node is selected (tests / legacy callers).
+  const type = pickNodeType(mode, stageIndex, () => 0.99);
+  return encounterFromNode({ id: null, layer: stageIndex, lane: 1, type,
+    combo: 'swarm', mobCount: nodeMobCount(type, stageIndex, () => 0.5),
+    stones: nodeStones(type, stageIndex), next: [] });
 }
 
 // Which pre-made boss illustration (and hue cycle past 50) a boss uses.
 function bossArtFor(mode, stageIndex) {
   if (mode === 'endless') {
-    const bossNo = Math.floor(stageIndex / MODES.endless.bossEvery); // 0-based
+    const bossNo = Math.floor(stageIndex / MODES.endless.bossEvery);
     return { key: 'boss' + String((bossNo % BOSS_ART_COUNT) + 1).padStart(2, '0'),
              hue: (Math.floor(bossNo / BOSS_ART_COUNT) * 47) % 360, no: bossNo + 1 };
   }
   if (mode === 'abyss') {
-    const no = stageIndex >= 9 ? 50 : 41;
+    const no = stageIndex >= 19 ? 50 : 41;
     return { key: 'boss' + String(no).padStart(2, '0'), hue: 0, no };
   }
-  return null; // scenario keeps the original boss art
+  // Scenario phase bosses: dedicated art for phases 1-2, original final boss.
+  if (stageIndex === 9) return { key: 'boss10', hue: 0, no: 10 };
+  if (stageIndex === 19) return { key: 'boss25', hue: 0, no: 25 };
+  return null;
 }
 
-// Per-stage dedicated background illustration: 9 unique stage paintings
-// (bg_stage1..9), no hue rotate / tint derivatives. Endless cycles the 9,
-// abyss walks them in reverse toward the blood-moon forest.
+// Per-layer dedicated background illustration (9 paintings, no hue
+// derivatives): scenario/abyss walk them by tier, endless cycles.
 function stageBg(mode, stageIndex) {
-  const order = mode === 'abyss'
-    ? [8, 7, 6, 5, 4, 3, 2, 1, 0, 8]
-    : [0, 1, 2, 3, 4, 5, 6, 7, 8];
-  return { biome: order[stageIndex % order.length], hue: 0, tint: null };
+  const tier = tierForLayer(mode, stageIndex);
+  const biome = mode === 'abyss' ? 8 - tier : tier;
+  return { biome, hue: 0, tint: null };
 }

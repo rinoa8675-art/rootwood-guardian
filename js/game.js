@@ -21,7 +21,7 @@ function setLang(newLang) {
 
       const tag = enc.type === 'elite' ? ` [${T().tags.elite}]` : enc.type === 'boss' ? ` [${T().tags.boss}]` : '';
 
-      document.getElementById('stage-banner').textContent = `${stageLabel()}${tag}`;
+      document.getElementById('stage-banner').textContent = `${stageLabel()}${tag} · 💀 ${state.battleMobTotal}`;
 
       renderBattleStats();
 
@@ -88,17 +88,9 @@ function applyStaticI18N() {
 
 
   document.getElementById('map-legend').innerHTML =
-
-    `<div class="legend-item"><span class="legend-dot" style="background:#5fd4a8;"></span>${t.tags.battle}</div>` +
-
-    `<div class="legend-item"><span class="legend-dot" style="background:#f5c85b;"></span>${t.tags.event}</div>` +
-
-    `<div class="legend-item"><span class="legend-dot" style="background:#f09b38;"></span>${t.tags.elite}</div>` +
-
-    `<div class="legend-item"><span class="legend-dot" style="background:#e8566d;"></span>${t.tags.boss}</div>` +
-
-    `<div class="legend-item"><span class="legend-dot" style="background:#f472b6;"></span>${t.tags.current}</div>`;
-
+    [['#738d9c','normal'],['#f09b38','elite'],['#f5c85b','event'],
+     ['#8ef2cb','rest'],['#7cc7ff','shop'],['#e8566d','boss']]
+      .map(([c,k]) => `<div class="legend-item"><span class="legend-dot" style="background:${c};"></span>${t.nodeTypes[k]}</div>`).join('');
 
   document.getElementById('btn-undo-battle').textContent = t.undoBtn;
   document.getElementById('btn-undo-prep').textContent = t.undoBtn;
@@ -190,18 +182,45 @@ function abyssUnlocked() {
   try { return localStorage.getItem('rootwood_abyss_unlocked') === '1'; } catch (e) { return false; }
 }
 function currentMode() { return (state && state.mode) || selectedMode; }
+function currentMapNode() {
+  if (!state || !state.map) return null;
+  const id = state.phase === 'battle' ? state.currentNodeId : state.selectedNodeId;
+  return mapNodeById(state.map, id) || mapNodeById(state.map, state.currentNodeId);
+}
+function reachableNextNodes() {
+  if (!state || !state.map) return [];
+  const cur = mapNodeById(state.map, state.currentNodeId);
+  if (!cur) return state.map.layers[0] || [];
+  return (cur.next || []).map(id => mapNodeById(state.map, id)).filter(Boolean);
+}
+function ensureMapLayers(upToLayer) {
+  if (!state.map) state.map = generateRunMap(currentMode());
+  if (currentMode() !== 'endless') return;
+  while (state.map.layers.length <= upToLayer + 12) {
+    const from = state.map.layers.length;
+    const chunk = generateMapLayers('endless', from, 10);
+    // Stitch the seam between the old last layer and the new chunk.
+    const prev = state.map.layers[state.map.layers.length - 1];
+    for (const node of prev) {
+      node.next = chunk[0].filter(n => Math.abs(n.lane - node.lane) <= 1).map(n => n.id);
+    }
+    for (const nextNode of chunk[0]) {
+      if (!prev.some(n => n.next.includes(nextNode.id))) {
+        const nearest = prev.reduce((a, b) =>
+          Math.abs(b.lane - nextNode.lane) < Math.abs(a.lane - nextNode.lane) ? b : a);
+        nearest.next.push(nextNode.id);
+      }
+    }
+    state.map.layers.push(...chunk);
+  }
+}
 function encounterFor(stageIndex) {
   const idx = stageIndex === undefined ? state.stageIndex : stageIndex;
-  const base = getEncounter(currentMode(), idx);
-  // Choosing the elite route turns THIS stage into an elite encounter
-  // (elite lead + escorts, stat multipliers in startBattle, relic reward).
-  // It used to only grant +20 stones and change nothing about the fight.
-  const route = state.phase === 'battle' ? state.battleRoute : state.routeChoice;
-  if (idx === state.stageIndex && route === 'elite' && base.type !== 'boss' && base.type !== 'elite') {
-    return { ...base, type: 'elite', stones: base.stones + 20,
-             count: Math.max(2, base.count || 2), routeElite: true };
+  if (idx === state.stageIndex) {
+    const node = currentMapNode();
+    if (node) return encounterFromNode(node);
   }
-  return base;
+  return getEncounter(currentMode(), idx);
 }
 function totalStages() { return MODES[currentMode()].stages; }
 function isFinalStage() {
@@ -215,18 +234,23 @@ function stageLabel(stageIndex) {
   const t = T(), i = stageIndex === undefined ? state.stageIndex : stageIndex;
   if (currentMode() === 'endless') return t.endlessStage(i + 1);
   if (currentMode() === 'abyss') return t.abyssStage(i + 1);
-  return `${i + 1} / ${ENCOUNTERS.length} · ${t.encounters[i]}`;
+  const node = currentMapNode();
+  const typeName = node ? t.nodeTypes[node.type] : '';
+  return t.scenarioStage(phaseForLayer('scenario', i), i + 1, totalStages(),
+    t.encounters[tierForLayer('scenario', i)], typeName);
 }
 function modeRuleText() {
   const t = T();
+  const node = currentMapNode();
+  const comboText = node ? t.combos[node.combo] : '';
   if (currentMode() === 'endless') {
-    return t.enemyBuffPct(Math.round((endlessEnemyMult(state.stageIndex) - 1) * 100));
+    return `${comboText} · ${t.enemyBuffPct(Math.round((endlessEnemyMult(state.stageIndex) - 1) * 100))}`;
   }
   if (currentMode() === 'abyss') {
-    return `${t.abyssRules[abyssRule(state.stageIndex).id]} · ` +
+    return `${comboText} · ${t.abyssRules[abyssRule(state.stageIndex).id]} · ` +
       t.enemyBuffPct(Math.round((abyssEnemyMult(state.stageIndex) - 1) * 100));
   }
-  return '';
+  return comboText;
 }
 function renderModeSelect() {
   const t = T();
@@ -451,6 +475,8 @@ function newRun(mode) {
     drawPile: [], hand: [], discardPile: [],
 
     enemies: [], relics: [], routeChoice: 'std', battleRoute: 'std', heroAtkCount: 0,
+    map: null, currentNodeId: null, selectedNodeId: null, visitedNodeIds: [],
+    spawnQueue: [], battleMobTotal: 0, battleMobSpawned: 0, spawnTimer: 0,
 
     battleActive: false, waveCleared: false, burnTickTimer: 0,
 
@@ -464,6 +490,8 @@ function newRun(mode) {
 
   };
 
+  state.map = generateRunMap(selectedMode);
+  state.selectedNodeId = state.map.layers[0][0].id;
   state.deck = buildRandomStarterDeck();
   state.drawPile = [...state.deck];
 
@@ -617,7 +645,7 @@ function renderBattleStats() {
 
   }).join('');
 
-  document.getElementById('skull-hp').textContent = getAliveEnemies().reduce((acc, e) => acc + Math.ceil(e.hp), 0);
+  document.getElementById('skull-hp').textContent = state.battleMobTotal ? `${remainingMobs()}/${state.battleMobTotal}` : getAliveEnemies().length;
 
 }
 
@@ -687,6 +715,63 @@ function buildCardHTML(card, opts = {}) {
 
 /* ================= BATTLE LOOP ================= */
 
+
+// Create one enemy instance from the spawn queue. Later spawns in the
+// same battle are stronger (intensity), so a long fight keeps escalating
+// and cards must keep being played instead of coasting on early growth.
+function makeEnemy(ek) {
+  const a = ENEMY_ARCHETYPES[ek];
+  const spawnIdx = state.battleMobSpawned;
+  const intensity = 1 + Math.min(BALANCE.intensityCap, spawnIdx * BALANCE.intensityPerSpawn);
+  const isEliteEnc = state.battleEncType === 'elite';
+  const eliteHp = isEliteEnc ? (a.role === 'elite' ? BALANCE.eliteHpMult : BALANCE.escortHpMult) : 1;
+  const eliteAtk = isEliteEnc ? (a.role === 'elite' ? BALANCE.eliteAtkMult : BALANCE.escortAtkMult) : 1;
+  const fodder = BALANCE.fodderHpMult[a.role] || 1;
+  const bossArt = state.battleBossArt;
+  const maxHp = Math.max(8, Math.round(a.hp * fodder * eliteHp * intensity *
+    (a.kind === 'boss' ? 1 + state.stageIndex * BALANCE.bossHpScale : (state.battleHpScale || 1))));
+  const aliveIdx = getAliveEnemies().length;
+  const heroAnchorX = bW * 0.36;
+  const stopOffset = (a.kind === 'boss' ? 92 : 68) + aliveIdx * 52;
+  const targetX = Math.min(bW - 56, heroAnchorX + stopOffset);
+  const spawnX = Math.min(bW - 30, targetX + 120 + aliveIdx * 24);
+  state.battleMobSpawned++;
+  return {
+    id: 'e' + spawnIdx, kind: a.kind, role: a.role, behavior: a.behavior,
+    sprite: (a.kind === 'boss' && bossArt) ? bossArt.key : a.sprite,
+    bossHue: (a.kind === 'boss' && bossArt) ? bossArt.hue : 0,
+    bossNo: (a.kind === 'boss' && bossArt) ? bossArt.no : 0,
+    tint: a.tint || 0, motion: a.motion || 'stalk',
+    reward: Math.max(1, Math.round((a.reward || 3) / 3)),
+    maxHp, hp: maxHp,
+    atk: Math.max(1, Math.round(a.atk * BALANCE.enemyAtkMult * eliteAtk * intensity *
+      (a.kind === 'boss' ? 1 + state.stageIndex * BALANCE.bossAtkScale : (state.battleAtkScale || 1)))),
+    aspd: +(a.aspd * (isEliteEnc && a.role === 'elite' ? BALANCE.eliteAspdMult : 1)).toFixed(3),
+    def: a.def + (isEliteEnc && a.role === 'elite' ? BALANCE.eliteDefBonus : 0),
+    size: a.size * (isEliteEnc && a.role === 'elite' ? 1.12 : 1),
+    critChance: (BALANCE.enemyCritChance[a.role] || BALANCE.enemyCritChance.normal) +
+      (a.behavior === 'swift' ? 0.05 : 0),
+    isEliteLead: isEliteEnc && a.role === 'elite',
+    xPos: spawnX, stopOffset,
+    marchSpeed: a.kind === 'boss' ? 165 : a.behavior === 'swift' ? 300 : a.role === 'tank' ? 175 : 220, knockback: 0,
+    shieldHp: a.behavior === 'shield' ? Math.round(maxHp * 0.22) : 0, attackCount: 0, regenTimer: 0, rewardClaimed: false,
+    atkTimer: Math.random() * 0.35, burn: hasRelic('ember') ? 4 : 0,
+    lunge: 0, hurt: 0, attackAnim: 0, attackT: 999, vel: 0, gaitPhase: Math.random() * Math.PI * 2, stepMark: 0, deathTimer: 0, marching: false, animTime: Math.random() * 10, bobOffset: Math.random() * Math.PI * 2, dead: false
+  };
+}
+function spawnNextEnemies(count) {
+  let spawned = 0;
+  while (spawned < count && state.spawnQueue && state.spawnQueue.length &&
+         getAliveEnemies().length < BALANCE.packCap) {
+    state.enemies.push(makeEnemy(state.spawnQueue.shift()));
+    spawned++;
+  }
+  return spawned;
+}
+function remainingMobs() {
+  return getAliveEnemies().length + (state.spawnQueue ? state.spawnQueue.length : 0);
+}
+
 function startBattle() {
 
   // The first battle of every run must pass through the starter-deck screen,
@@ -699,6 +784,8 @@ function startBattle() {
 
   }
 
+  ensureMapLayers(state.stageIndex);
+  if (state.selectedNodeId) state.currentNodeId = state.selectedNodeId;
   const enc = encounterFor();
 
   undoStack = [];
@@ -735,76 +822,37 @@ function startBattle() {
   heroAttack = { t: 999, dur: 0.58, hitAt: 0.30, crit: false }; pendingHits = [];
 
 
+  // Enemy scaling by map layer (30 scenario layers): HP grows faster
+  // than attack so late fights stay long without one-shotting the hero.
+  // Endless/abyss compound on top of the same layer curve.
   let hpScale = 1 + state.stageIndex * BALANCE.enemyHpScale;
   let atkScale = 1 + state.stageIndex * BALANCE.enemyAtkScale;
   if (currentMode() === 'endless') {
-    hpScale = atkScale = endlessEnemyMult(state.stageIndex);
+    const m = endlessEnemyMult(state.stageIndex);
+    hpScale *= m; atkScale *= m;
   } else if (currentMode() === 'abyss') {
-    // Abyss buff replaces (not stacks on) the scenario stage scaling.
-    hpScale = atkScale = abyssEnemyMult(state.stageIndex);
+    const m = abyssEnemyMult(state.stageIndex);
+    hpScale *= m; atkScale *= m;
   }
+  const ramp = Math.min(1, state.stageIndex / BALANCE.earlyRampLayers);
+  hpScale *= BALANCE.earlyHpMult + (1 - BALANCE.earlyHpMult) * ramp;
+  atkScale *= BALANCE.earlyAtkMult + (1 - BALANCE.earlyAtkMult) * ramp;
+  state.battleHpScale = hpScale; state.battleAtkScale = atkScale;
+  state.battleEncType = enc.type;
   const bossArt = enc.type === 'boss' ? bossArtFor(currentMode(), state.stageIndex) : null;
+  state.battleBossArt = bossArt;
   if (bossArt) ensureArt(bossArt.key);
-
-  const heroAnchorX = bW * 0.36;
-
 
   state.heroPoison = 0; state.heroCurseTimer = 0;
 
-  const isEliteEnc = enc.type === 'elite';
-
-  state.enemies = pickEncounterEnemies(enc, Math.min(state.stageIndex, 8)).map((ek, idx) => {
-
-    const a = ENEMY_ARCHETYPES[ek];
-
-    // Elite lead gets the full multiplier; escorts are buffed too, so an
-    // elite stage is visibly harder than a normal stage at the same index.
-    const eliteHp = isEliteEnc ? (a.role === 'elite' ? BALANCE.eliteHpMult : BALANCE.escortHpMult) : 1;
-    const eliteAtk = isEliteEnc ? (a.role === 'elite' ? BALANCE.eliteAtkMult : BALANCE.escortAtkMult) : 1;
-
-    const maxHp = Math.round(a.hp * eliteHp * (a.kind === 'boss' && currentMode() === 'scenario'
-      ? 1 + state.stageIndex * BALANCE.bossHpScale : hpScale));
-
-    // Tight, consistent melee distance relative to the hero across all screen widths
-
-    const stopOffset = (a.kind === 'boss' ? 92 : 68) + idx * 52;
-
-    const targetX = Math.min(bW - 56, heroAnchorX + stopOffset);
-
-    const spawnX = Math.min(bW - 36, targetX + 86 + idx * 28);
-
-    return {
-
-      id: 'e' + idx, kind: a.kind, role: a.role, behavior: a.behavior,
-      sprite: (a.kind === 'boss' && bossArt) ? bossArt.key : a.sprite,
-      bossHue: (a.kind === 'boss' && bossArt) ? bossArt.hue : 0,
-      bossNo: (a.kind === 'boss' && bossArt) ? bossArt.no : 0,
-      tint: a.tint || 0, motion: a.motion || 'stalk', reward: a.reward || 0,
-
-      maxHp, hp: maxHp,
-
-      atk: Math.round(a.atk * eliteAtk * (a.kind === 'boss' && currentMode() === 'scenario'
-        ? 1 + state.stageIndex * BALANCE.bossAtkScale : atkScale)),
-
-      aspd: +(a.aspd * (isEliteEnc && a.role === 'elite' ? BALANCE.eliteAspdMult : 1)).toFixed(3),
-      def: a.def + (isEliteEnc && a.role === 'elite' ? BALANCE.eliteDefBonus : 0),
-      size: a.size * (isEliteEnc && a.role === 'elite' ? 1.12 : 1),
-      critChance: (BALANCE.enemyCritChance[a.role] || BALANCE.enemyCritChance.normal) +
-        (a.behavior === 'swift' ? 0.05 : 0),
-      isEliteLead: isEliteEnc && a.role === 'elite',
-
-      xPos: spawnX, stopOffset,
-
-      marchSpeed: a.kind === 'boss' ? 165 : a.behavior === 'swift' ? 300 : a.role === 'tank' ? 175 : 220, knockback: 0,
-      shieldHp: a.behavior === 'shield' ? Math.round(maxHp * 0.22) : 0, attackCount: 0, regenTimer: 0, rewardClaimed: false,
-
-      atkTimer: Math.random() * 0.35, burn: hasRelic('ember') ? 4 : 0,
-
-      lunge: 0, hurt: 0, attackAnim: 0, attackT: 999, vel: 0, gaitPhase: Math.random() * Math.PI * 2, stepMark: 0, deathTimer: 0, marching: false, animTime: Math.random() * 10, bobOffset: Math.random() * Math.PI * 2, dead: false
-
-    };
-
-  });
+  // The node is a queue of combo packs (12-20 mobs); only one pack is on
+  // screen at a time and reinforcements march in as the front falls.
+  state.spawnQueue = buildEncounterQueue(enc, tierForLayer(currentMode(), state.stageIndex));
+  state.battleMobTotal = state.spawnQueue.length;
+  state.battleMobSpawned = 0;
+  state.spawnTimer = 0;
+  state.enemies = [];
+  spawnNextEnemies(BALANCE.packCap);
 
 
   state.drawPile = shuffle([...state.deck]);
@@ -1372,7 +1420,7 @@ function checkBattleEnd() {
 
   }
 
-  if (getAliveEnemies().length === 0) {
+  if (getAliveEnemies().length === 0 && (!state.spawnQueue || state.spawnQueue.length === 0)) {
 
     state.waveCleared = true; state.battleActive = false;
 
@@ -1382,7 +1430,8 @@ function checkBattleEnd() {
 
     document.getElementById('battle-stones').textContent = state.stones;
 
-    state.hp = Math.min(state.stats.maxHp, state.hp + Math.round(state.stats.maxHp * (hasRelic('moss') ? 0.35 : 0.12)));
+    const healFrac = enc.type === 'rest' ? 0.4 : (hasRelic('moss') ? 0.2 : 0.08);
+    state.hp = Math.min(state.stats.maxHp, state.hp + Math.round(state.stats.maxHp * healFrac));
 
 
     const toast = document.getElementById('wave-toast');
@@ -1455,6 +1504,15 @@ function battleLoop(ts) {
       if (Math.floor(state.ki) !== prevFloor) renderHand();
 
 
+      // Reinforcements march in as the front pack thins out.
+      state.spawnTimer = (state.spawnTimer || 0) + dt;
+      if (state.spawnQueue && state.spawnQueue.length &&
+          getAliveEnemies().length < BALANCE.packCap &&
+          state.spawnTimer >= BALANCE.spawnIntervalSec) {
+        state.spawnTimer = 0;
+        if (spawnNextEnemies(2)) renderBattleStats();
+      }
+
       state.heroCurseTimer = Math.max(0, (state.heroCurseTimer || 0) - dt);
       state.heroAtkTimer += state.stats.aspd * (state.heroCurseTimer > 0 ? 0.72 : 1) * dt;
 
@@ -1477,8 +1535,18 @@ function battleLoop(ts) {
           const finalDmg = Math.max(1, Math.round(rawAtk - (pierce ? 0 : target.def)));
 
           startHeroAttack(() => {
-            const liveTarget = !target.dead ? target : getAliveEnemies()[0];
-            if (liveTarget) dealDamageToEnemy(liveTarget, finalDmg, isCrit, 0, 0, pierce);
+            const aliveNow = getAliveEnemies();
+            const liveTarget = !target.dead ? target : aliveNow[0];
+            if (liveTarget) {
+              dealDamageToEnemy(liveTarget, finalDmg, isCrit, 0, 0, pierce);
+              // Cleave: the swing carries into the pack behind the target,
+              // which is what makes 12-20 mob nodes clearable at all.
+              const behind = getAliveEnemies().filter(e => e !== liveTarget);
+              BALANCE.cleaveMults.forEach((mult, ci) => {
+                if (behind[ci]) dealDamageToEnemy(behind[ci],
+                  Math.max(1, Math.round(finalDmg * mult)), false, 0, 0, true);
+              });
+            }
             renderBattleStats(); checkBattleEnd();
           }, { crit: isCrit });
 
@@ -1521,7 +1589,9 @@ function battleLoop(ts) {
             }
           }
         }
-        if (!e.marching && Math.abs(dist) <= 2 && !attacking) {
+        // Only the front rank can reach the hero; the rest of the pack
+        // queues behind, so pack size is endurance pressure, not burst.
+        if (idx < BALANCE.frontRank && !e.marching && Math.abs(dist) <= 2 && !attacking) {
           e.atkTimer += e.aspd * dt;
           if (e.atkTimer >= 1.0) { e.atkTimer -= 1.0; enemyAttackHero(e); }
         }
@@ -1685,15 +1755,23 @@ function enemyHeadY(enemy) {
 }
 
 function spawnBurst(x, y, color, count = 10) {
-
+  // Layered hit particles: fast elongated sparks, slower glowing motes and
+  // a few heavy chips. One burst therefore has foreground/background depth
+  // instead of reading as a flat ring of identical dots.
   for (let i = 0; i < count; i++) {
-
-    const a = Math.random() * Math.PI * 2, spd = 46 + Math.random() * 130;
-
-    particles.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 20, r: 1.6 + Math.random() * 2.5, color, life: 0.55 + Math.random() * 0.4 });
-
+    const a = Math.random() * Math.PI * 2;
+    const kind = i % 5 === 0 ? 'chip' : i % 3 === 0 ? 'mote' : 'spark';
+    const spd = kind === 'spark' ? 105 + Math.random() * 190
+      : kind === 'chip' ? 55 + Math.random() * 95 : 28 + Math.random() * 72;
+    particles.push({
+      x, y, kind,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd - (kind === 'mote' ? 34 : 18),
+      r: kind === 'chip' ? 2.4 + Math.random() * 2.8 : 1.2 + Math.random() * 2.4,
+      color, rot: a, vrot: (Math.random() - 0.5) * 11,
+      life: kind === 'mote' ? 0.8 + Math.random() * 0.55 : 0.45 + Math.random() * 0.42
+    });
   }
-
 }
 
 function spawnInkPetals(x, y, count = 6, crimsonBias = 0.45) {
@@ -1758,7 +1836,16 @@ function updateEffects(dt) {
 
   for (let i = floaters.length - 1; i >= 0; i--) { const f = floaters[i]; f.y += f.vy * dt; f.vy *= 0.93; f.life -= dt * 1.15; if (f.life <= 0) floaters.splice(i, 1); }
 
-  for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 170 * dt; p.life -= dt * 1.35; if (p.life <= 0) particles.splice(i, 1); }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vy += (p.kind === 'mote' ? -22 : p.kind === 'chip' ? 285 : 150) * dt;
+    const drag = Math.pow(p.kind === 'spark' ? 0.035 : 0.22, dt);
+    p.vx *= drag; if (p.kind === 'spark') p.vy *= Math.pow(0.18, dt);
+    p.rot = (p.rot || 0) + (p.vrot || 0) * dt;
+    p.life -= dt * 1.35;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
 
   for (let i = slashArcs.length - 1; i >= 0; i--) { slashArcs[i].life -= dt * 4.4; if (slashArcs[i].life <= 0) slashArcs.splice(i, 1); }
 
@@ -1812,7 +1899,11 @@ function ensureArt(key) {
   if (!key || ART[key]) return;
   const img = new Image();
   img.decoding = 'async';
-  img.onload = () => { ART_READY[key] = true; };
+  img.onload = () => {
+    ART_READY[key] = true;
+    // Lazily-loaded boss art also gets a silhouette for rim light / hit flash.
+    if (!SIL[key + 'White']) SIL[key + 'White'] = makeSilhouetteCanvas(img, '#fff3dc');
+  };
   img.src = ART_PATHS[key];
   ART[key] = img;
 }
@@ -2129,6 +2220,183 @@ function drawBiomeBg(ctx, w, h, t, stageIdx) {
 }
 
 
+/* ================= BATTLE SCENE DEPTH (procedural) =================
+   VibeGamer-style focus pass: no new systems, one battle scene made deep.
+   The dedicated stage painting stays the base; everything here is code-
+   generated light/fog/particles/foreground silhouettes layered over it at
+   several parallax speeds, tinted per stage so all 9 backgrounds gain
+   depth without new image assets. Deterministic hashes keep the layout
+   stable frame-to-frame (no flicker), time only moves it. */
+const SCENE_PALETTES = [
+  { ray: '190,255,220', fog: '205,245,225', mote: '170,255,215', leaf: '120,220,170', fore: '10,34,28' },
+  { ray: '150,235,220', fog: '175,230,220', mote: '150,240,225', leaf: '105,205,190', fore: '8,32,36' },
+  { ray: '170,225,255', fog: '195,232,255', mote: '175,228,255', leaf: '130,200,240', fore: '10,28,44' },
+  { ray: '255,214,140', fog: '255,226,180', mote: '255,205,120', leaf: '240,170,90', fore: '42,24,12' },
+  { ray: '255,160,105', fog: '255,190,150', mote: '255,150,95', leaf: '235,120,80', fore: '40,16,12' },
+  { ray: '255,170,180', fog: '245,195,205', mote: '255,165,180', leaf: '230,125,150', fore: '38,14,24' },
+  { ray: '190,205,255', fog: '200,215,255', mote: '200,220,255', leaf: '150,175,240', fore: '12,16,40' },
+  { ray: '215,175,255', fog: '225,200,255', mote: '220,180,255', leaf: '185,140,240', fore: '26,12,42' },
+  { ray: '255,150,150', fog: '245,180,180', mote: '255,140,140', leaf: '225,105,110', fore: '36,10,16' }
+];
+function sceneHash(n) {
+  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+function wrapX(x, w) { return ((x % w) + w) % w; }
+
+function drawSceneBackdrop(ctx, w, h, t, biome, ws) {
+  const pal = SCENE_PALETTES[biome % SCENE_PALETTES.length];
+  ctx.save();
+
+  // God rays from an off-frame canopy light, slowly breathing. Screen
+  // blending keeps them as light over the painting, never grey shapes.
+  ctx.globalCompositeOperation = 'screen';
+  const lightX = w * 0.74, lightY = -h * 0.18;
+  for (let i = 0; i < 5; i++) {
+    const sway = Math.sin(t * 0.22 + i * 1.7) * 0.035;
+    const ang = 0.62 + i * 0.16 + sway;              // fan down-left
+    const len = h * 1.55, spread = 0.045 + sceneHash(i + biome * 9) * 0.05;
+    const pulse = 0.55 + 0.45 * Math.sin(t * 0.5 + i * 2.3);
+    const grad = ctx.createLinearGradient(lightX, lightY,
+      lightX - Math.sin(ang) * len, lightY + Math.cos(ang) * len);
+    grad.addColorStop(0, `rgba(${pal.ray},${0.16 * pulse})`);
+    grad.addColorStop(1, `rgba(${pal.ray},0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(lightX, lightY);
+    ctx.lineTo(lightX - Math.sin(ang - spread) * len, lightY + Math.cos(ang - spread) * len);
+    ctx.lineTo(lightX - Math.sin(ang + spread) * len, lightY + Math.cos(ang + spread) * len);
+    ctx.closePath(); ctx.fill();
+  }
+
+  // Warm pool where the light lands on the fighting ground: grounds the
+  // characters in the scene instead of pasting them over it.
+  const pool = ctx.createRadialGradient(w * 0.47, h * 0.90, 8, w * 0.47, h * 0.90, w * 0.42);
+  pool.addColorStop(0, `rgba(${pal.ray},0.20)`);
+  pool.addColorStop(0.65, `rgba(${pal.ray},0.07)`);
+  pool.addColorStop(1, `rgba(${pal.ray},0)`);
+  ctx.fillStyle = pool;
+  ctx.save(); ctx.translate(w * 0.47, h * 0.90); ctx.scale(1, 0.30);
+  ctx.beginPath(); ctx.arc(0, 0, w * 0.42, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Three fog banks at different depths/speeds drifting through mid-ground.
+  const fogLayers = [
+    { y: 0.60, speed: 0.10, alpha: 0.10, rx: 0.34, ry: 0.075 },
+    { y: 0.74, speed: 0.22, alpha: 0.13, rx: 0.42, ry: 0.09 },
+    { y: 0.86, speed: 0.45, alpha: 0.16, rx: 0.50, ry: 0.10 }
+  ];
+  fogLayers.forEach((layer, li) => {
+    for (let i = 0; i < 3; i++) {
+      const span = w * 1.7;
+      const fx = wrapX(sceneHash(li * 7 + i * 3 + biome) * span - ws * layer.speed - t * (4 + li * 3), span) - w * 0.35;
+      const fy = h * layer.y + Math.sin(t * 0.35 + i * 2.1 + li) * h * 0.012;
+      const fg = ctx.createRadialGradient(fx, fy, 4, fx, fy, w * layer.rx);
+      fg.addColorStop(0, `rgba(${pal.fog},${layer.alpha})`);
+      fg.addColorStop(1, `rgba(${pal.fog},0)`);
+      ctx.fillStyle = fg;
+      ctx.save(); ctx.translate(fx, fy); ctx.scale(1, layer.ry / layer.rx * (w / Math.max(1, h)) * 0.55);
+      ctx.beginPath(); ctx.arc(0, 0, w * layer.rx, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  });
+
+  // Depth-sorted ambient spores / falling leaves. Near ones are larger,
+  // brighter and move faster against the scroll; far ones barely drift.
+  for (let i = 0; i < 44; i++) {
+    const depth = 0.25 + sceneHash(i * 3 + 1) * 0.75;       // 0 far .. 1 near
+    const fall = (sceneHash(i * 5 + 2) * h + t * (7 + depth * 17)) % (h * 1.08);
+    const px = wrapX(sceneHash(i * 7 + 3) * (w + 80) - ws * (0.12 + depth * 0.55)
+      + Math.sin(t * (0.7 + depth) + i * 1.9) * (6 + depth * 14), w + 80) - 40;
+    const py = fall - h * 0.04;
+    const r = 0.8 + depth * 2.6;
+    if (i % 4 === 0) {                                       // leaf shard
+      ctx.save(); ctx.translate(px, py); ctx.rotate(t * (0.8 + depth) + i);
+      ctx.fillStyle = `rgba(${pal.leaf},${0.16 + depth * 0.38})`;
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 1.9, r * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else {                                                 // glowing spore
+      ctx.fillStyle = `rgba(${pal.mote},${0.14 + depth * 0.5})`;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+      if (depth > 0.78) {
+        ctx.fillStyle = `rgba(${pal.mote},0.10)`;
+        ctx.beginPath(); ctx.arc(px, py, r * 3.1, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function drawSceneForeground(ctx, w, h, t, biome, ws) {
+  const pal = SCENE_PALETTES[biome % SCENE_PALETTES.length];
+  ctx.save();
+
+  // Hanging vines framing the top corners (kept out of the centre so
+  // nameplates / damage numbers stay readable).
+  [0.015, 0.075, 0.925, 0.985].forEach((fx, vi) => {
+    const vx = w * fx + Math.sin(t * 0.6 + vi * 2.2) * 3;
+    const vlen = h * (0.20 + sceneHash(vi * 11 + biome) * 0.16);
+    ctx.strokeStyle = `rgba(${pal.fore},0.62)`;
+    ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(vx, -6);
+    ctx.quadraticCurveTo(vx + Math.sin(t * 0.8 + vi) * 7, vlen * 0.55,
+      vx + Math.sin(t * 0.9 + vi * 1.4) * 10, vlen);
+    ctx.stroke();
+    for (let i = 1; i <= 4; i++) {
+      const p = i / 4, lx = vx + Math.sin(t * 0.9 + vi * 1.4) * 10 * p + (i % 2 ? 7 : -7);
+      ctx.fillStyle = `rgba(${pal.fore},0.55)`;
+      ctx.save(); ctx.translate(lx, vlen * p); ctx.rotate((i % 2 ? 0.7 : -0.7) + Math.sin(t + i) * 0.12);
+      ctx.beginPath(); ctx.ellipse(0, 0, 9, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  });
+
+  // Foreground root/grass silhouettes scrolling fastest (nearest plane).
+  // Taller at the edges, low in the middle: a frame, not a curtain.
+  const spacing = 26;
+  const off = wrapX(ws * 1.65, spacing);
+  ctx.lineCap = 'round';
+  for (let x = -spacing; x < w + spacing; x += spacing) {
+    const gx = x - off;
+    const idx = Math.round((x + ws * 1.65) / spacing);
+    const edge = Math.pow(Math.abs(gx / w - 0.5) * 2, 1.6);
+    const blades = 3;
+    for (let b = 0; b < blades; b++) {
+      const bh = h * (0.035 + sceneHash(idx * 13 + b * 7) * 0.05) * (0.45 + edge * 1.15);
+      const lean = Math.sin(t * 1.6 + idx * 0.7 + b * 1.3) * 4 + (b - 1) * 5;
+      ctx.strokeStyle = `rgba(${pal.fore},${0.42 + edge * 0.34})`;
+      ctx.lineWidth = 2.4 + edge * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(gx + b * 7 - 7, h + 3);
+      ctx.quadraticCurveTo(gx + b * 7 - 7 + lean * 0.4, h - bh * 0.6, gx + b * 7 - 7 + lean, h - bh);
+      ctx.stroke();
+    }
+  }
+
+  // A few large, very soft near-camera bokeh motes at the edges.
+  ctx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 6; i++) {
+    const depth = sceneHash(i * 17 + 4);
+    const bx = wrapX(sceneHash(i * 19 + 6) * (w + 160) - ws * 0.9 - t * 9, w + 160) - 80;
+    const by = h * (0.15 + sceneHash(i * 23 + 8) * 0.7) + Math.sin(t * 0.5 + i * 2.6) * 9;
+    const br = 14 + depth * 30;
+    const bg = ctx.createRadialGradient(bx, by, 2, bx, by, br);
+    bg.addColorStop(0, `rgba(${pal.mote},0.07)`);
+    bg.addColorStop(1, `rgba(${pal.mote},0)`);
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Permanent gentle vignette so the eye rests on the combatants.
+  const vg = ctx.createRadialGradient(w * 0.5, h * 0.58, h * 0.34, w * 0.5, h * 0.55, w * 0.72);
+  vg.addColorStop(0, 'rgba(4,8,12,0)');
+  vg.addColorStop(1, 'rgba(4,8,12,0.34)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
 function drawHero(ctx, x, y, t) {
 
   const breathe = Math.sin(t * 3.1) * 0.022;
@@ -2289,6 +2557,15 @@ function drawHero(ctx, x, y, t) {
       ctx.beginPath();
       ctx.arc(x + drawH * 0.30, y - drawH * 0.50, drawH * (0.27 + trailP * 0.18), -0.95 + trailP * 0.25, 0.55 + trailP * 0.35);
       ctx.stroke();
+      ctx.restore();
+    }
+    // Rim light from the canopy light (upper right): a shifted silhouette
+    // behind the sprite leaves a bright edge on that side only.
+    if (SIL.heroWhite) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = 0.30 + heroCritPose * 0.25;
+      drawRiggedSprite(ctx, SIL.heroWhite, x - drawW * 0.46 + drawW / 2 + 2.5, y + 0.5, drawW, drawH, heroPose);
       ctx.restore();
     }
     drawRiggedSprite(ctx, img, x - drawW * 0.46 + drawW / 2, y + 3, drawW, drawH, heroPose);
@@ -2502,6 +2779,13 @@ function drawEnemy(ctx, e, x, y, t) {
       gait: e.marching ? gait : at * 2.6 + ph,
       drop: deathP
     };
+    if (SIL[silKey] && !e.dead) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = (e.role === 'boss' ? 0.34 : e.role === 'elite' ? 0.30 : 0.24) * deathAlpha;
+      drawRiggedSprite(ctx, SIL[silKey], x + jitter + offX + 2.5, y + 1.5 + offY, drawW, baseH, enemyPose);
+      ctx.restore();
+    }
     drawRiggedSprite(ctx, img, x + jitter + offX, y + 4 + offY, drawW, baseH, enemyPose);
     ctx.filter = 'none'; ctx.shadowBlur = 0;
     if (flash && SIL[silKey]) {
@@ -2686,9 +2970,18 @@ function drawBattleCanvas() {
 
   const sy = ((Math.random() - 0.5) * 1.6 + shakeDirY * 0.65) * hitShake;
 
-  bCtx.translate(sx, sy);
+  // Camera: slow breathing zoom + a small punch-in on heavy hits, centred
+  // between the combatants. Scale stays >= 1 so no edge gaps appear.
+  const camScale = 1.02 + Math.sin(t * 0.35) * 0.004 + Math.min(0.02, hitShake * 0.0018);
+  const focalX = bW * 0.48, focalY = bH * 0.66;
+  bCtx.translate(focalX + sx, focalY + sy);
+  bCtx.scale(camScale, camScale);
+  bCtx.translate(-focalX, -focalY);
 
   drawBiomeBg(bCtx, bW, bH, t, state ? state.stageIndex : 0);
+
+  const sceneBiome = state ? stageBg(currentMode(), state.stageIndex).biome : 0;
+  drawSceneBackdrop(bCtx, bW, bH, t, sceneBiome, worldScroll);
 
 
   // Ground dust puffs
@@ -2767,6 +3060,10 @@ function drawBattleCanvas() {
   const hp = getHeroPos(); drawHero(bCtx, hp.x, hp.y, t);
 
   if (state) state.enemies.forEach(e => { const ep = getEnemyPos(e); drawEnemy(bCtx, e, ep.x, ep.y, t); });
+
+  // Nearest plane in front of the combatants (edges only), then effects
+  // and damage numbers render above it so readability is untouched.
+  drawSceneForeground(bCtx, bW, bH, t, sceneBiome, worldScroll);
 
 
   // Dodge horizontal wind streaks
@@ -2964,7 +3261,30 @@ function drawBattleCanvas() {
   });
 
 
-  particles.forEach(p => { bCtx.globalAlpha = Math.max(0, p.life); bCtx.fillStyle = p.color; bCtx.beginPath(); bCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2); bCtx.fill(); });
+  particles.forEach(p => {
+    bCtx.save();
+    bCtx.globalAlpha = Math.max(0, Math.min(1, p.life));
+    if (p.kind === 'spark') {
+      // Elongated along velocity: reads as a struck spark, not a dot.
+      const ang = Math.atan2(p.vy, p.vx);
+      const len = Math.min(26, 7 + Math.hypot(p.vx, p.vy) * 0.07);
+      bCtx.strokeStyle = p.color; bCtx.lineWidth = Math.max(1, p.r * 0.85); bCtx.lineCap = 'round';
+      bCtx.shadowColor = p.color; bCtx.shadowBlur = 7;
+      bCtx.beginPath();
+      bCtx.moveTo(p.x - Math.cos(ang) * len, p.y - Math.sin(ang) * len);
+      bCtx.lineTo(p.x, p.y); bCtx.stroke();
+    } else if (p.kind === 'chip') {
+      bCtx.translate(p.x, p.y); bCtx.rotate(p.rot || 0);
+      bCtx.fillStyle = p.color;
+      bCtx.beginPath();
+      bCtx.moveTo(-p.r, p.r * 0.6); bCtx.lineTo(0, -p.r); bCtx.lineTo(p.r, p.r * 0.5);
+      bCtx.closePath(); bCtx.fill();
+    } else {
+      bCtx.fillStyle = p.color; bCtx.shadowColor = p.color; bCtx.shadowBlur = 9;
+      bCtx.beginPath(); bCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2); bCtx.fill();
+    }
+    bCtx.restore();
+  });
 
   bCtx.globalAlpha = 1;
 
@@ -3001,132 +3321,133 @@ function drawBattleCanvas() {
 
 /* ================= ROUTE MAP ================= */
 
+let mapNodeCoords = [];
 function drawNodeMap() {
-
   const canvas = document.getElementById('map-canvas');
-
-  if (!canvas || !state) return;
-
+  if (!canvas || !state || !state.map) return;
+  ensureMapLayers(state.stageIndex);
   const wrap = canvas.parentElement;
-
-  const w = Math.max(260, wrap.clientWidth), h = Math.max(120, wrap.clientHeight);
-
+  const w = Math.max(260, wrap.clientWidth), h = Math.max(150, wrap.clientHeight);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
   canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr);
-
   const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-
   const bg = ctx.createLinearGradient(0, 0, w, h);
-
   bg.addColorStop(0, '#21192b'); bg.addColorStop(0.5, '#121924'); bg.addColorStop(1, '#142228');
-
   ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
 
+  // Window of layers around the current position: past path on the left,
+  // the reachable choices and what they lead to on the right.
+  const fromLayer = Math.max(0, state.stageIndex - 2);
+  const toLayer = Math.min(state.map.layers.length - 1, state.stageIndex + 7);
+  const layers = state.map.layers.slice(fromLayer, toLayer + 1);
+  const laneY = lane => h * [0.22, 0.5, 0.78][lane];
+  const layerX = layer => 30 + ((layer - fromLayer) / Math.max(1, toLayer - fromLayer)) * (w - 60);
+  const coordOf = node => ({ x: layerX(node.layer), y: laneY(node.lane) });
+  const visited = new Set(state.visitedNodeIds || []);
+  const reachable = new Set(reachableNextNodes().map(n => n.id));
+  mapNodeCoords = [];
 
-  const nodeTotal = currentMode() === 'endless' ? 9 : totalStages();
-  const nodeStart = currentMode() === 'endless' ? Math.max(0, state.stageIndex - 2) : 0;
-  const nodeEncs = Array.from({ length: nodeTotal }, (_, k) => encounterFor(nodeStart + k));
-
-  const coords = nodeEncs.map((_, i) => ({
-
-    x: 34 + (i / (nodeTotal - 1)) * (w - 68),
-
-    y: h * [0.68, 0.34, 0.62, 0.30, 0.66, 0.34, 0.64, 0.34, 0.50, 0.50][i % 10]
-
-  }));
-
-  for (let i = 0; i < coords.length - 1; i++) {
-
-    ctx.save();
-
-    ctx.strokeStyle = (nodeStart + i) < state.stageIndex ? '#5fd4a8' : 'rgba(255,255,255,0.22)';
-
-    ctx.lineWidth = 2; ctx.setLineDash([4, 5]);
-
-    ctx.beginPath(); ctx.moveTo(coords[i].x, coords[i].y); ctx.lineTo(coords[i + 1].x, coords[i + 1].y); ctx.stroke();
-
-    ctx.restore();
-
+  // Edges first, chosen path highlighted.
+  for (const layer of layers) {
+    for (const node of layer) {
+      const a = coordOf(node);
+      for (const nextId of node.next || []) {
+        const nextNode = mapNodeById(state.map, nextId);
+        if (!nextNode || nextNode.layer > toLayer) continue;
+        const b = coordOf(nextNode);
+        const onPath = visited.has(node.id) && (visited.has(nextId) || nextId === state.selectedNodeId);
+        const isChoice = node.id === state.currentNodeId && reachable.has(nextId);
+        ctx.save();
+        ctx.strokeStyle = onPath ? '#5fd4a8' : isChoice ? 'rgba(245,200,91,0.9)' : 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = onPath || isChoice ? 2.5 : 1.5;
+        ctx.setLineDash(onPath ? [] : [4, 5]);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo((a.x + b.x) / 2, a.y, b.x, b.y); ctx.stroke();
+        ctx.restore();
+      }
+    }
   }
 
-  nodeEncs.forEach((enc, i) => {
-
-    const { x, y } = coords[i];
-
-    const stageNo = nodeStart + i;
-    const done = stageNo < state.stageIndex, curr = stageNo === state.stageIndex, r = enc.type === 'boss' ? 15 : 12;
-
-    if (curr) {
-
-      const g = ctx.createRadialGradient(x, y, 4, x, y, r + 10);
-
-      g.addColorStop(0, 'rgba(244,114,182,0.65)'); g.addColorStop(1, 'rgba(244,114,182,0)');
-
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r + 10, 0, Math.PI * 2); ctx.fill();
-
+  const icons = { normal: '⚔', elite: '★', event: '?', rest: '🏮', shop: '💎', boss: '♛' };
+  const colors = { normal: '#738d9c', elite: '#f09b38', event: '#f5c85b', rest: '#8ef2cb', shop: '#7cc7ff', boss: '#e8566d' };
+  for (const layer of layers) {
+    for (const node of layer) {
+      const { x, y } = coordOf(node);
+      const isCurrent = node.id === state.currentNodeId;
+      const isSelected = node.id === state.selectedNodeId && state.phase === 'prep';
+      const isReachable = reachable.has(node.id);
+      const r = node.type === 'boss' ? 15 : 12;
+      mapNodeCoords.push({ node, x, y, r: r + 6 });
+      if (isCurrent || isSelected) {
+        const g = ctx.createRadialGradient(x, y, 4, x, y, r + 11);
+        g.addColorStop(0, isSelected ? 'rgba(245,200,91,0.65)' : 'rgba(244,114,182,0.65)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r + 11, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = visited.has(node.id) ? '#285947' : isCurrent ? '#db2777' : '#1b2633';
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = isSelected ? '#f5c85b' : colors[node.type] || '#738d9c';
+      ctx.lineWidth = isSelected || isReachable ? 3 : 2; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(icons[node.type] || '⚔', x, y + 0.5);
+      if (isReachable || isSelected) {
+        ctx.font = '700 9px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillText(`💀${node.mobCount}`, x, y + r + 9);
+      }
     }
-
-    ctx.fillStyle = done ? '#285947' : curr ? '#db2777' : '#1b2633';
-
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-
-    ctx.strokeStyle = enc.type === 'boss' ? '#e8566d' : enc.type === 'elite' ? '#f09b38' : enc.type === 'event' ? '#f5c85b' : done ? '#8ef2cb' : '#738d9c';
-
-    ctx.lineWidth = curr ? 2.5 : 2; ctx.stroke();
-
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-
-    ctx.fillText(enc.type === 'boss' ? '♛' : enc.type === 'elite' ? '★' : enc.type === 'event' ? '?' : (stageNo + 1), x, y + 0.5);
-
-  });
-
+  }
+  // Phase separators (scenario): a line before each boss layer.
+  if (currentMode() === 'scenario') {
+    ctx.save(); ctx.strokeStyle = 'rgba(232,86,109,0.35)'; ctx.setLineDash([2, 6]);
+    for (const bossLayer of [9, 19, 29]) {
+      if (bossLayer < fromLayer || bossLayer > toLayer) continue;
+      const x = layerX(bossLayer) - 14;
+      ctx.beginPath(); ctx.moveTo(x, 8); ctx.lineTo(x, h - 8); ctx.stroke();
+    }
+    ctx.restore();
+  }
 }
-
 
 /* ================= PREP PHASE & MERGE ================= */
 
 function enterPrepPhase() {
-
   state.phase = 'prep';
-
   const cleared = encounterFor();
-
+  const clearedLayer = state.stageIndex;
+  if (state.currentNodeId && !(state.visitedNodeIds || []).includes(state.currentNodeId)) {
+    state.visitedNodeIds = [...(state.visitedNodeIds || []), state.currentNodeId];
+  }
   state.stageIndex++;
-
+  ensureMapLayers(state.stageIndex);
   state.healUsed = false;
-
   state.battleRoute = 'std';
 
   if (cleared.type === 'elite') {
     state.relicChoices = shuffle(RELIC_DEFS.filter(r => !hasRelic(r.id))).slice(0, 2);
     state.relicTaken = state.relicChoices.length === 0;
-    if (state.relicTaken) state.stones += 40; // every relic already owned
-  }
-
-  else { state.relicChoices = []; state.relicTaken = true; }
+    if (state.relicTaken) state.stones += 40;
+  } else { state.relicChoices = []; state.relicTaken = true; }
 
   state.cardRewardChoices = pickCardRewardIds();
   state.cardRewardTaken = false;
 
+  // The next node is chosen on the map from the nodes this node connects
+  // to; default to the first reachable one so the run can always proceed.
+  const nextNodes = reachableNextNodes();
+  state.selectedNodeId = nextNodes.length ? nextNodes[0].id : null;
   state.routeChoice = 'std'; undoStack = [];
 
-  state.storyStageKey = (currentMode() === 'scenario' && T().story[state.stageIndex]) ? state.stageIndex : null;
-
+  // Story beats land after each phase boss (layers 9 and 19).
+  state.storyStageKey = null;
+  if (currentMode() === 'scenario' && clearedLayer === 9) state.storyStageKey = 2;
+  if (currentMode() === 'scenario' && clearedLayer === 19) state.storyStageKey = 5;
   state.storyResolvedText = '';
 
   prepStep = 'event'; prepTab = 'deck';
-
   showScreen('prep'); renderPrep();
-
 }
 
-
-function playPrepSound(effect, ...args) {
-  try { AudioEngine.init(); if (effect) AudioEngine[effect](...args); }
-  catch { /* Optional audio must not stop progress. */ }
-}
 
 function renderPrep() {
 
@@ -3175,57 +3496,36 @@ function renderPrep() {
 
   const tag = nextEnc.type === 'elite' ? ` [${t.tags.elite}]` : nextEnc.type === 'boss' ? ` [${t.tags.boss}]` : '';
 
-  const tacticKey = nextEnc.type === 'boss' ? 'boss' : nextEnc.type === 'elite' ? 'elite' : nextEnc.count >= 3 ? 'swarm' : 'heavy';
+  const tacticKey = nextEnc.type === 'boss' ? 'boss' : nextEnc.type === 'elite' ? 'elite' : 'swarm';
 
   const ruleText = modeRuleText();
-  document.getElementById('prep-sub').innerHTML = `${t.prepPrefix} · <span>${stageLabel()}${tag}</span><span class="tactic-tag">◈ ${t.tactics[tacticKey]}</span>` +
-    (ruleText ? `<span class="tactic-tag">${ruleText}</span>` : '');
+  document.getElementById('prep-sub').innerHTML = `${t.prepPrefix} · <span>${stageLabel()}${tag}</span>` +
+    (ruleText ? `<span class="tactic-tag">◈ ${ruleText}</span>` : '');
 
 
-  // Branching 3-way route choices before final boss
-
+  // Map path choice: only nodes connected to the current node can be
+  // picked, each showing its type, combo, mob count and reward.
   const routeBar = document.getElementById('route-choices-bar');
-
   if (routeBar) {
-
-    if (currentMode() === 'scenario' && state.stageIndex < ENCOUNTERS.length - 1) {
-
+    const choices = reachableNextNodes();
+    if (choices.length) {
       routeBar.style.display = 'grid';
-
-      routeBar.innerHTML = ['std', 'elite'].map(rk =>
-
-        `<button class="route-btn ${state.routeChoice === rk ? 'active' : ''}" data-route="${rk}">
-
-          <span class="rt-name">${t.routeTitle[rk]}</span>
-
-          <span class="rt-desc">${t.routeDesc[rk]}</span>
-
-        </button>`
-
-      ).join('');
-
-      routeBar.querySelectorAll('[data-route]').forEach(btn => {
-
+      routeBar.innerHTML = choices.map(node =>
+        `<button class="route-btn ${state.selectedNodeId === node.id ? 'active' : ''}" data-node-id="${node.id}">
+          <span class="rt-name">${t.nodeTypes[node.type]} · 💀${node.mobCount}</span>
+          <span class="rt-desc">${t.combos[node.combo]} · 💎${node.stones}${node.type === 'elite' ? ' · ' + t.nodeEliteBonus : node.type === 'rest' ? ' · ' + t.nodeRestBonus : ''}</span>
+        </button>`).join('');
+      routeBar.querySelectorAll('[data-node-id]').forEach(btn => {
         btn.addEventListener('click', () => {
-
-          playPrepSound('playCard', 1);
-
-          state.routeChoice = btn.getAttribute('data-route');
-
+          AudioEngine.init(); AudioEngine.playCard(1);
+          state.selectedNodeId = btn.getAttribute('data-node-id');
           renderPrep();
-
         });
-
       });
-
     } else {
-
       routeBar.style.display = 'none';
-
     }
-
   }
-
 
   // Card reward: pick 1 of 3 to add to the deck (or skip for stones).
   // This is the deckbuilding step after every cleared stage.
@@ -3238,10 +3538,10 @@ function renderPrep() {
     skipBtn.textContent = t.cardRewardSkip(CARD_REWARD_SKIP_STONES);
     skipBtn.onclick = () => {
       if (state.cardRewardTaken) return;
-      pushUndo();
+      AudioEngine.init(); pushUndo();
       state.cardRewardTaken = true;
       state.stones += CARD_REWARD_SKIP_STONES;
-      renderPrep(); playPrepSound('playCard', 1);
+      AudioEngine.playCard(1); renderPrep();
     };
     const grid = document.getElementById('card-reward-grid');
     grid.innerHTML = hasCardReward ? state.cardRewardChoices.map((defId, i) => {
@@ -3253,76 +3553,75 @@ function renderPrep() {
         const i = parseInt(el.getAttribute('data-card-reward-idx') || el.getAttribute('data-card-reward-add'), 10);
         const defId = state.cardRewardChoices[i];
         if (!defId || state.cardRewardTaken) return;
-        pushUndo();
+        AudioEngine.init(); pushUndo();
         state.deck.push(makeCard(defId));
         state.cardRewardTaken = true;
-        playPrepSound('playMerge');
+        AudioEngine.playMerge();
         showToast(t.toastCardAdded(t.cards[defId].name));
         renderPrep();
       });
     });
   }
 
-  // Show the awarded result until the player explicitly continues.
+  // Story event
+
   const storySec = document.getElementById('sec-story');
-  const ev = t.story[state.storyStageKey];
-  const bodyEl = document.getElementById('story-body');
-  if (!ev) {
-    bodyEl.replaceChildren();
-  } else {
+
+  if (state.storyStageKey && t.story[state.storyStageKey]) {
+
+    const ev = t.story[state.storyStageKey];
+
+    storySec.style.display = 'block';
+
     document.getElementById('story-title').textContent = ev.title;
+
     document.getElementById('story-vignette').textContent = ev.vignette;
-    bodyEl.replaceChildren();
+
+    const bodyEl = document.getElementById('story-body');
+
     if (state.storyResolvedText) {
-      const result = document.createElement('div');
-      result.className = 'story-result';
-      result.setAttribute('role', 'status');
-      result.textContent = '✨ ' + state.storyResolvedText;
-      const next = document.createElement('button');
-      next.type = 'button';
-      next.className = 'btn-gold story-continue';
-      next.id = 'btn-story-continue';
-      next.textContent = t.storyContinue;
-      next.onclick = () => {
-        if (state.phase !== 'prep' || prepStep !== 'event' || !state.storyResolvedText) return;
-        prepStep = 'hub';
-        prepTab = 'route';
-        renderPrep();
-        const routeScroll = document.querySelector('#prep-step-hub .prep-scroll');
-        if (routeScroll) routeScroll.scrollTop = 0;
-      };
-      bodyEl.append(result, next);
+
+      bodyEl.innerHTML = `<div class="story-result">✨ ${state.storyResolvedText}</div>`;
+
     } else {
-      const choices = document.createElement('div');
-      choices.className = 'story-choices';
-      const stageKey = state.storyStageKey;
-      ev.choices.forEach((ch, i) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'story-choice-btn';
-        btn.dataset.storyIdx = i;
-        const title = document.createElement('span');
-        title.className = 'sc-title';
-        title.textContent = ch.l;
-        const effect = document.createElement('span');
-        effect.className = 'sc-eff';
-        effect.textContent = stageKey === 2 && i === 1 && !unownedStoryRelics(state).length ? t.storyRelicFallback : ch.e;
-        btn.append(title, effect);
-        btn.onclick = () => {
-          if (!btn.isConnected || state.phase !== 'prep' || prepStep !== 'event' ||
-              state.storyStageKey !== stageKey || state.storyResolvedText) return;
+
+      bodyEl.innerHTML = `<div class="story-choices">` + ev.choices.slice(0, 2).map((ch, i) => {
+
+        const ok = true;
+
+        return `<button class="story-choice-btn" data-story-idx="${i}" ${ok ? '' : 'disabled'}>
+
+          <span class="sc-title">${ch.l}</span>
+
+          <span class="sc-eff">${ch.e}${ok ? '' : t.insufficient}</span>
+
+        </button>`;
+
+      }).join('') + `</div>`;
+
+      bodyEl.querySelectorAll('[data-story-idx]').forEach(btn => {
+
+        btn.addEventListener('click', () => {
+
+          AudioEngine.init();
+
+          const i = parseInt(btn.getAttribute('data-story-idx'), 10);
+
+          if (state.storyResolvedText) return;
+
           pushUndo();
-          state.storyResolvedText = applyStoryChoice(state, stageKey, i);
-          renderPrep();
-          const next = document.getElementById('btn-story-continue');
-          if (next) next.focus({preventScroll: true});
-          playPrepSound('playMerge');
-        };
-        choices.append(btn);
+          state.storyResolvedText = applyStoryChoice(state.storyStageKey, i);
+
+          AudioEngine.playMerge(); renderPrep();
+
+        });
+
       });
-      bodyEl.append(choices);
+
     }
-  }
+
+  } else storySec.style.display = 'none';
+
 
   // Relics
 
@@ -3346,14 +3645,16 @@ function renderPrep() {
 
       btn.addEventListener('click', () => {
 
+        AudioEngine.init();
+
         const r = state.relicChoices[parseInt(btn.getAttribute('data-relic-idx'), 10)];
 
-        if (!r || state.relicTaken) return;
+        if (!r) return;
 
         pushUndo();
         state.relics.push(r); if (r.onAcquire) r.onAcquire(state);
 
-        state.relicTaken = true; playPrepSound('playMerge'); renderPrep();
+        state.relicTaken = true; AudioEngine.playMerge(); renderPrep();
 
       });
 
@@ -3385,7 +3686,7 @@ function renderPrep() {
 
   // Toggle calm Step A (Reward Focus) vs Step B (3-Tab Hub)
 
-  const hasStory = Boolean(ev);
+  const hasStory = Boolean(state.storyStageKey && t.story[state.storyStageKey] && !state.storyResolvedText);
 
   const hasRelic = Boolean(state.relicChoices.length > 0 && !state.relicTaken);
 
@@ -3479,10 +3780,10 @@ function renderPrep() {
       const tier = Number(tierStr);
       const idxs = state.deck.map((c, i) => (c.defId === defId && cardTier(c) === tier) ? i : -1).filter(i => i >= 0);
       if (idxs.length < CARD_MERGE_COUNT || tier >= CARD_MAX_TIER) return;
-      pushUndo();
+      AudioEngine.init(); pushUndo();
       idxs.slice(0, CARD_MERGE_COUNT).sort((a, b) => b - a).forEach(i => state.deck.splice(i, 1));
       state.deck.push(makeCard(defId, tier + 1));
-      playPrepSound('playMerge');
+      AudioEngine.playMerge();
       showToast(t.toastCardMerged(t.cards[defId].name, t.tierStars(tier + 1)));
       renderPrep();
     });
@@ -3493,7 +3794,7 @@ function renderPrep() {
       const tier = Number(tierStr);
       const idx = state.deck.findIndex(c => c.defId === defId && cardTier(c) === tier);
       if (idx < 0 || state.deck.length <= DECK_MIN_SIZE || state.stones < CARD_REMOVE_COST) return;
-      pushUndo();
+      AudioEngine.init(); pushUndo();
       state.deck.splice(idx, 1);
       state.stones -= CARD_REMOVE_COST;
       AudioEngine.playCard(1);
@@ -3534,8 +3835,8 @@ function showEndScreen(won) {
   } else if (mode === 'abyss') {
     sub = won ? t.abyssWinSub : t.endLossSub(state.stageIndex + 1, t.abyssStage(state.stageIndex + 1));
   } else {
-    const stIdx = Math.min(state.stageIndex, ENCOUNTERS.length - 1);
-    sub = won ? t.endWinSub : t.endLossSub(stIdx + 1, t.encounters[stIdx]);
+    sub = won ? t.endWinSub : t.endLossSub(state.stageIndex + 1,
+      t.encounters[tierForLayer('scenario', state.stageIndex)]);
     if (won && !abyssUnlocked()) {
       try { localStorage.setItem('rootwood_abyss_unlocked', '1'); } catch (e) {}
       epilogue += ' ' + t.abyssUnlockedMsg;
@@ -3684,7 +3985,7 @@ document.getElementById('btn-speed').addEventListener('click', () => {
 
 document.getElementById('btn-paid-draw').addEventListener('click', () => { AudioEngine.init(); paidDraw(); });
 document.getElementById('btn-undo-battle').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
-document.getElementById('btn-undo-prep').addEventListener('click', () => { undoLast(); playPrepSound(); });
+document.getElementById('btn-undo-prep').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
 
 
 
@@ -3703,10 +4004,22 @@ document.querySelectorAll('[data-prep-tab]').forEach(btn => {
 });
 
 
+document.getElementById('map-canvas').addEventListener('click', e => {
+  if (!state || state.phase !== 'prep') return;
+  const rect = e.target.getBoundingClientRect();
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  const hit = mapNodeCoords.find(c => Math.hypot(c.x - x, c.y - y) <= c.r);
+  if (hit && reachableNextNodes().some(n => n.id === hit.node.id)) {
+    AudioEngine.init(); AudioEngine.playCard(1);
+    state.selectedNodeId = hit.node.id;
+    prepTab = 'route';
+    renderPrep();
+  }
+});
+
 document.getElementById('btn-next-battle').addEventListener('click', () => {
 
-  if (state.phase !== 'prep' || prepStep !== 'hub') return;
-  playPrepSound();
+  AudioEngine.init();
 
   state.battleRoute = state.routeChoice || 'std';
 

@@ -1,119 +1,136 @@
 'use strict';
-// Headless auto-play balance simulation. Approximates game.js combat:
-// hero auto-attack, ki regen, greedy card play, and enemy attacks.
-// Random 6-8 card deck, hand of 5; cards are never added. Permanent cards
-// raise one stat, temporary cards apply one immediate effect, and there is
-// no post-battle permanent-stat reward. No free refill: new cards only
-// from paid draws (rising stone cost) or draw cards. Bot paid-draws when
-// its hand drops below 2 and it can afford the cost.
-// Usage: node tools/balance-sim.js [runsPerDeck]
+// Headless auto-play balance simulation for the Racine-length structure:
+// branching node map (30 scenario nodes, 3 phases), each node a queue of
+// combo packs (12-20 mobs, 100+ per phase), pack cap + front-rank attacks,
+// hero cleave, spawn intensity, card reward after every node.
+// Policies: BOT=greedy (default, plays cards + paid draws + path choice),
+// BOT=nocards (never plays a card: must lose early), BOT=random-path.
+// Usage: node tools/balance-sim.js [runs]   e.g. BOT=nocards node tools/balance-sim.js 200
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8');
 const ctx = { console, Math };
 vm.createContext(ctx);
-vm.runInContext(src + ';this.__x={CARD_DEFS,CARD_IDS,HAND_SIZE,buildRandomStarterDeckIds,ENCOUNTERS,ENEMY_ARCHETYPES,pickEncounterEnemies,BALANCE};', ctx);
-const { CARD_DEFS, CARD_IDS, HAND_SIZE, buildRandomStarterDeckIds, ENCOUNTERS, ENEMY_ARCHETYPES, pickEncounterEnemies } = ctx.__x;
-// Balance constants come from data.js (same values the game ships).
-// Env vars override them for tuning experiments, e.g. KI_REGEN=0.6 node tools/balance-sim.js 1000
-const B = { ...ctx.__x.BALANCE };
-for (const [env, key] of [['KI_REGEN','kiRegen'],['START_KI','startKi'],['HP_SCALE','enemyHpScale'],['ATK_SCALE','enemyAtkScale'],['BOSS_ATK_SCALE','bossAtkScale'],['BOSS_HP_SCALE','bossHpScale'],['ENRAGE_START','enrageStartSec'],['ENRAGE_PER_SEC','enragePerSec'],['ENRAGE_CAP','enrageCap'],['GROWTH_FULL','growthFullCards'],['GROWTH_LATE','growthLateMult']])
+vm.runInContext(src + ';this.__x={CARD_DEFS,HAND_SIZE,buildRandomStarterDeckIds,pickCardRewardIds,ENEMY_ARCHETYPES,buildEncounterQueue,generateRunMap,encounterFromNode,tierForLayer,BALANCE,CARD_TIER_MULT};', ctx);
+const X = ctx.__x;
+const B = { ...X.BALANCE };
+for (const [env, key] of [['KI_REGEN','kiRegen'],['START_KI','startKi'],['HP_SCALE','enemyHpScale'],['ATK_SCALE','enemyAtkScale'],['ENEMY_ATK_MULT','enemyAtkMult'],['INTENSITY','intensityPerSpawn'],['GROWTH_FULL','growthFullCards'],['GROWTH_LATE','growthLateMult']])
   if (process.env[env] !== undefined) B[key] = parseFloat(process.env[env]);
-console.log('BALANCE', JSON.stringify(B));
+const BOT = process.env.BOT || 'greedy';
+if (process.env.FODDER) B.fodderHpMult = { normal: parseFloat(process.env.FODDER), tank: 0.9, elite: 1, boss: 1 };
+console.log('BOT', BOT, 'BALANCE', JSON.stringify(B));
 
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 let uid = 1;
-const makeCard = defId => ({ uid: uid++, defId });
+const makeCard = defId => ({ uid: uid++, defId, tier: 1 });
+function effDef(card) {
+  const base = X.CARD_DEFS[card.defId], tier = card.tier || 1;
+  if (tier === 1) return base;
+  const mult = X.CARD_TIER_MULT[tier - 1];
+  const def = { ...base, cost: base.cost + tier - 1 };
+  if (base.kind === 'permanent') {
+    const [stat, value] = Object.entries(base.stat)[0];
+    def.stat = { [stat]: stat === 'aspd' ? +(value * mult).toFixed(2) : Math.round(value * mult) };
+  } else if (base.temp.type === 'draw') def.temp = { type: 'draw', value: base.temp.value + tier - 1 };
+  else def.temp = { type: base.temp.type, value: Math.round(base.temp.value * mult) };
+  return def;
+}
 
-
-function battle(st, stage) {
-  const enc = ENCOUNTERS[stage];
-  const hpScale = 1 + stage * B.enemyHpScale, atkScale = 1 + stage * B.enemyAtkScale;
-  const isElite = enc.type === 'elite';
-  const enemies = pickEncounterEnemies(enc, stage).map(kind => {
-    const a = ENEMY_ARCHETYPES[kind];
-    const eliteHp = isElite ? (a.role === 'elite' ? B.eliteHpMult : B.escortHpMult) : 1;
-    const eliteAtk = isElite ? (a.role === 'elite' ? B.eliteAtkMult : B.escortAtkMult) : 1;
-    const maxHp = Math.round(a.hp * eliteHp * (a.kind === 'boss' ? 1 + stage * B.bossHpScale : hpScale));
-    return { ...a, maxHp, hp: maxHp,
-      atk: Math.round(a.atk * eliteAtk * (a.kind === 'boss' ? 1 + stage * B.bossAtkScale : atkScale)),
-      aspd: a.aspd * (isElite && a.role === 'elite' ? B.eliteAspdMult : 1),
-      def: a.def + (isElite && a.role === 'elite' ? B.eliteDefBonus : 0),
-      critChance: (B.enemyCritChance[a.role] || B.enemyCritChance.normal) + (a.behavior === 'swift' ? 0.05 : 0),
-      shieldHp: a.behavior === 'shield' ? Math.round(maxHp * 0.22) : 0,
-      atkTimer: Math.random() * 0.35, burn: 0, attackCount: 0, dead: false, march: 1.2 };
-  });
+function battle(st, node) {
+  const layer = node.layer, tier = X.tierForLayer('scenario', layer);
+  const enc = X.encounterFromNode(node);
+  const ramp = Math.min(1, layer / B.earlyRampLayers);
+  const hpScale = (1 + layer * B.enemyHpScale) * (B.earlyHpMult + (1 - B.earlyHpMult) * ramp);
+  const atkScale = (1 + layer * B.enemyAtkScale) * (B.earlyAtkMult + (1 - B.earlyAtkMult) * ramp);
+  const queue = X.buildEncounterQueue(enc, tier);
+  const totalMobs = queue.length;
+  let spawned = 0;
+  const enemies = [];
+  const alive = () => enemies.filter(e => !e.dead);
+  const spawn = n => {
+    for (let i = 0; i < n && queue.length && alive().length < B.packCap; i++) {
+      const kind = queue.shift(), a = X.ENEMY_ARCHETYPES[kind];
+      const intensity = 1 + Math.min(B.intensityCap, spawned * B.intensityPerSpawn);
+      const isEliteEnc = enc.type === 'elite';
+      const eliteHp = isEliteEnc ? (a.role === 'elite' ? B.eliteHpMult : B.escortHpMult) : 1;
+      const eliteAtk = isEliteEnc ? (a.role === 'elite' ? B.eliteAtkMult : B.escortAtkMult) : 1;
+      const maxHp = Math.max(8, Math.round(a.hp * (B.fodderHpMult[a.role] || 1) * eliteHp * intensity *
+        (a.kind === 'boss' ? 1 + layer * B.bossHpScale : hpScale)));
+      enemies.push({ ...a, maxHp, hp: maxHp,
+        atk: Math.max(1, Math.round(a.atk * B.enemyAtkMult * eliteAtk * intensity *
+          (a.kind === 'boss' ? 1 + layer * B.bossAtkScale : atkScale))),
+        aspd: a.aspd * (isEliteEnc && a.role === 'elite' ? B.eliteAspdMult : 1),
+        def: a.def + (isEliteEnc && a.role === 'elite' ? B.eliteDefBonus : 0),
+        critChance: (B.enemyCritChance[a.role] || B.enemyCritChance.normal) + (a.behavior === 'swift' ? 0.05 : 0),
+        reward: Math.max(1, Math.round((a.reward || 3) / 3)),
+        shieldHp: a.behavior === 'shield' ? Math.round(maxHp * 0.22) : 0,
+        atkTimer: Math.random() * 0.35, burn: 0, attackCount: 0, dead: false, march: 1.0 });
+      spawned++;
+    }
+  };
+  spawn(B.packCap);
   let draw = shuffle([...st.deck]), hand = [], discard = [];
   const drawCards = n => { for (let i = 0; i < n; i++) {
-    if (hand.length >= HAND_SIZE) break;
+    if (hand.length >= X.HAND_SIZE) break;
     if (!draw.length) { if (!discard.length) break; draw = shuffle(discard); discard = []; }
     hand.push(draw.pop()); } };
-  drawCards(HAND_SIZE);
-  let paidDraws = 0;
+  drawCards(X.HAND_SIZE);
+  let paidDraws = 0, spawnTimer = 0;
   st.ki = B.startKi; st.shield = 0; st.permanentPlayed = 0;
-  let t = 0, heroTimer = 0, dmgTaken = 0, dmgDealt = 0, cardsPlayed = 0;
-  const grown0 = { ...st.stats };
-  const alive = () => enemies.filter(e => !e.dead);
-  const hitEnemy = (e, amount, drain = 0) => {
-    if (e.dead) return;
+  let t = 0, heroTimer = 0, dmgTaken = 0, cardsPlayed = 0;
+  const hitEnemy = (e, amount) => {
+    if (!e || e.dead) return;
+    if (e.behavior === 'evasive' && Math.random() < 0.18) return;
     if (e.shieldHp > 0) { const ab = Math.min(e.shieldHp, amount); e.shieldHp -= ab; amount -= ab; }
-    e.hp -= amount; dmgDealt += amount;
-    if (drain > 0) st.hp = Math.min(st.stats.maxHp, st.hp + Math.round(amount * drain));
+    e.hp -= amount;
     if (e.hp <= 0 && !e.dead) { e.dead = true; st.stones += e.reward || 0; }
   };
   const playCard = card => {
-    const def = CARD_DEFS[card.defId];
+    const def = effDef(card);
     st.ki -= def.cost;
     hand.splice(hand.indexOf(card), 1); discard.push(card);
     cardsPlayed++;
     if (def.kind === 'permanent') {
-      const permanentPlayed = ++st.permanentPlayed;
-      const mult = permanentPlayed > B.growthFullCards ? B.growthLateMult : 1;
-      const so = {};
-      for (const k of Object.keys(def.stat || {}))
-        so[k] = k === 'aspd' ? +(def.stat[k] * mult).toFixed(2) : Math.max(mult < 1 ? 1 : 0, Math.round(def.stat[k] * mult));
-      if (so.atk) st.stats.atk += so.atk;
-      if (so.def) st.stats.def += so.def;
-      if (so.aspd) st.stats.aspd = +(st.stats.aspd + so.aspd).toFixed(2);
-      if (so.maxHp) { st.stats.maxHp += so.maxHp; st.hp = Math.min(st.stats.maxHp, st.hp + so.maxHp); }
-    } else if (def.temp.type === 'damage') {
-      const target = alive()[0]; if (target) hitEnemy(target, def.temp.value);
-    } else if (def.temp.type === 'heal') {
-      st.hp = Math.min(st.stats.maxHp, st.hp + def.temp.value);
-    } else if (def.temp.type === 'shield') {
-      st.shield += def.temp.value;
-    } else if (def.temp.type === 'burn') {
-      alive().forEach(e => { e.burn += def.temp.value; });
-    } else if (def.temp.type === 'draw') {
-      drawCards(def.temp.value);
-    }
-    // No free refill after playing a card.
+      const mult = (++st.permanentPlayed) > B.growthFullCards ? B.growthLateMult : 1;
+      for (const k of Object.keys(def.stat || {})) {
+        const v = k === 'aspd' ? +(def.stat[k] * mult).toFixed(2)
+          : Math.max(mult < 1 ? 1 : 0, Math.round(def.stat[k] * mult));
+        if (k === 'maxHp') { st.stats.maxHp += v; st.hp = Math.min(st.stats.maxHp, st.hp + v); }
+        else if (k === 'aspd') st.stats.aspd = +(st.stats.aspd + v).toFixed(2);
+        else st.stats[k] += v;
+      }
+    } else if (def.temp.type === 'damage') hitEnemy(alive()[0], def.temp.value);
+    else if (def.temp.type === 'heal') st.hp = Math.min(st.stats.maxHp, st.hp + def.temp.value);
+    else if (def.temp.type === 'shield') st.shield += def.temp.value;
+    else if (def.temp.type === 'burn') alive().forEach(e => { e.burn += def.temp.value; });
+    else if (def.temp.type === 'draw') drawCards(def.temp.value);
   };
   const dt = 0.1;
-  while (alive().length && st.hp > 0 && t < 300) {
+  while ((alive().length || queue.length) && st.hp > 0 && t < 600) {
     t += dt;
     st.ki = Math.min(B.maxKi, st.ki + B.kiRegen * dt);
-    // paid draw only (rising cost), when hand is nearly empty
-    while (hand.length < 2) {
-      const cost = B.drawCostBase + paidDraws * B.drawCostStep;
-      if (st.stones < cost || hand.length >= HAND_SIZE) break;
-      if (!draw.length && !discard.length) break;
-      st.stones -= cost; paidDraws++; drawCards(1);
+    spawnTimer += dt;
+    if (queue.length && alive().length < B.packCap && spawnTimer >= B.spawnIntervalSec) {
+      spawnTimer = 0; spawn(2);
     }
-    // greedy: heal/shield when hurt, else strongest affordable attack, else any
-    let guard = 0;
-    while (guard++ < 6) {
-      const afford = hand.filter(c => CARD_DEFS[c.defId].cost <= st.ki);
-      if (!afford.length) break;
-      const hurt = st.hp < st.stats.maxHp * 0.55;
-      const keyOf = c => {
-        const d = CARD_DEFS[c.defId];
-        return d.kind === 'permanent' ? Object.keys(d.stat)[0] : d.temp.type;
-      };
-      const pref = hurt ? ['shield', 'heal', 'def', 'maxHp', 'damage', 'burn', 'atk', 'aspd']
-        : ['damage', 'burn', 'atk', 'aspd', 'def', 'maxHp', 'shield', 'heal'];
-      const pick = afford.sort((a, b) => pref.indexOf(keyOf(a)) - pref.indexOf(keyOf(b)))[0];
-      playCard(pick);
-      if (!alive().length) break;
+    if (BOT !== 'nocards') {
+      while (hand.length < 2) {
+        const cost = B.drawCostBase + paidDraws * B.drawCostStep;
+        if (st.stones < cost || hand.length >= X.HAND_SIZE) break;
+        if (!draw.length && !discard.length) break;
+        st.stones -= cost; paidDraws++; drawCards(1);
+      }
+      let guard = 0;
+      while (guard++ < 6) {
+        const afford = hand.filter(c => effDef(c).cost <= st.ki);
+        if (!afford.length) break;
+        const hurt = st.hp < st.stats.maxHp * 0.55;
+        const keyOf = c => { const d = effDef(c);
+          return d.kind === 'permanent' ? Object.keys(d.stat)[0] : d.temp.type; };
+        const pref = hurt ? ['shield', 'heal', 'def', 'maxHp', 'damage', 'burn', 'atk', 'aspd', 'draw']
+          : ['atk', 'aspd', 'damage', 'burn', 'def', 'maxHp', 'shield', 'heal', 'draw'];
+        playCard(afford.sort((a, b) => pref.indexOf(keyOf(a)) - pref.indexOf(keyOf(b)))[0]);
+        if (!alive().length && !queue.length) break;
+      }
     }
     heroTimer += st.stats.aspd * dt;
     if (heroTimer >= 1 && alive().length) {
@@ -121,62 +138,121 @@ function battle(st, stage) {
       const target = alive()[0];
       const pierce = st.stats.atk >= 30 && st.heroAtkCount % 3 === 0;
       const crit = Math.random() < 0.10;
-      hitEnemy(target, Math.max(1, Math.round(st.stats.atk * (pierce ? 1.4 : 1) * (crit ? 1.75 : 1) - (pierce ? 0 : target.def))));
+      const dmg = Math.max(1, Math.round(st.stats.atk * (pierce ? 1.4 : 1) * (crit ? 1.75 : 1) - (pierce ? 0 : target.def)));
+      hitEnemy(target, dmg);
+      const behind = alive().filter(e => e !== target);
+      B.cleaveMults.forEach((mult, ci) => {
+        if (behind[ci]) { const e = behind[ci];
+          if (e.shieldHp > 0) { const ab = Math.min(e.shieldHp, dmg * mult); e.shieldHp -= ab; }
+          e.hp -= Math.max(1, Math.round(dmg * mult));
+          if (e.hp <= 0 && !e.dead) { e.dead = true; st.stones += e.reward || 0; } }
+      });
     }
-    for (const e of alive()) {
-      if (e.march > 0) { e.march -= dt; continue; }
+    alive().forEach((e, idx) => {
+      if (e.march > 0) { e.march -= dt; return; }
       if (e.burn > 0 && Math.random() < dt) hitEnemy(e, e.burn);
+      if (idx >= B.frontRank) return;
       e.atkTimer += e.aspd * dt;
       if (e.atkTimer >= 1) {
         e.atkTimer -= 1; e.attackCount++;
         const dodge = Math.min(35, Math.round(6 + Math.max(0, st.stats.aspd - 1) * 14));
-        if (Math.random() * 100 < dodge) continue;
-        let mult = Math.random() < (e.critChance || 0) ? B.enemyCritMult : 1; // enemy crits
+        if (Math.random() * 100 < dodge) return;
+        let mult = Math.random() < (e.critChance || 0) ? B.enemyCritMult : 1;
         if (e.behavior === 'burst' && e.attackCount % 3 === 0) mult = 1.8;
         if (e.behavior === 'enrage' && e.hp <= e.maxHp * 0.35) mult *= 1.45;
         if (t > B.enrageStartSec) mult *= 1 + Math.min(B.enrageCap, (t - B.enrageStartSec) * B.enragePerSec);
         let rem = Math.max(Math.ceil(e.atk * mult * 0.4), Math.round(e.atk * mult - st.stats.def));
         const blocked = Math.min(st.shield, rem); st.shield -= blocked; rem -= blocked;
-        if (st.stats.def >= 10 && blocked + Math.max(0, Math.round(e.atk * mult) - Math.max(1, Math.round(e.atk * mult - st.stats.def))) > 0)
-          hitEnemy(e, Math.max(1, Math.round((blocked + st.stats.def) * 0.5)));
         st.hp -= rem; dmgTaken += rem;
+        if (e.behavior === 'venom') st.poison = Math.min(12, (st.poison || 0) + 2);
+        if (e.behavior === 'siphon') st.ki = Math.max(0, st.ki - 0.7);
+        if (e.behavior === 'drain') e.hp = Math.min(e.maxHp, e.hp + Math.round(rem * 0.6));
       }
-    }
+    });
+    if (Math.abs(t % 1) < dt / 2 && st.poison > 0) { st.hp -= st.poison; st.poison = Math.max(0, st.poison - 1); }
   }
-  return { win: alive().length === 0 && st.hp > 0, time: t, dmgTaken, dmgDealt, cardsPlayed,
-    grownAtk: st.stats.atk - grown0.atk, grownDef: st.stats.def - grown0.def,
-    grownHp: st.stats.maxHp - grown0.maxHp, grownAspd: +(st.stats.aspd - grown0.aspd).toFixed(2) };
+  return { win: !alive().length && !queue.length && st.hp > 0, time: t, dmgTaken,
+           cardsPlayed, mobs: totalMobs, killed: totalMobs - alive().length - queue.length };
+}
+
+function chooseNext(st, map, cur) {
+  const options = (cur.next || []).map(id => map.layers.flat().find(n => n.id === id)).filter(Boolean);
+  if (!options.length) return null;
+  if (BOT === 'random-path') return options[Math.floor(Math.random() * options.length)];
+  const hpFrac = st.hp / st.stats.maxHp;
+  const score = n => {
+    let v = 0;
+    if (n.type === 'rest') v += hpFrac < 0.55 ? 50 : 5;
+    if (n.type === 'elite') v += hpFrac > 0.65 ? 18 : -30;
+    if (n.type === 'shop' || n.type === 'event') v += 8;
+    v -= n.mobCount * 0.4;
+    return v;
+  };
+  return options.sort((a, b) => score(b) - score(a))[0];
 }
 
 function run() {
-  const recipe = buildRandomStarterDeckIds();
-  const st = { stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 125 }, hp: 125, ki: 4, shield: 0, stones: 25,
-    deck: recipe.map(id => makeCard(id)), heroAtkCount: 0, grown: { atk: 0, aspd: 0, def: 0, maxHp: 0 } };
-  const stages = [];
-  for (let stage = 0; stage < ENCOUNTERS.length; stage++) {
-    const r = battle(st, stage);
-    stages.push({ stage, ...r, hpLeft: Math.max(0, Math.round(st.hp)), deckSize: st.deck.length });
+  const map = X.generateRunMap('scenario');
+  const st = { stats: { atk: 12, aspd: 0.72, def: 2, maxHp: 125 }, hp: 125, ki: B.startKi,
+    shield: 0, stones: 25, poison: 0, heroAtkCount: 0,
+    deck: X.buildRandomStarterDeckIds().map(id => makeCard(id)) };
+  let cur = map.layers[0][0];
+  const nodes = [];
+  for (let step = 0; step < 30 && cur; step++) {
+    const r = battle(st, cur);
+    nodes.push({ layer: cur.layer, type: cur.type, ...r, hpLeft: Math.max(0, Math.round(st.hp)) });
     if (!r.win) break;
-    st.stones += ENCOUNTERS[stage].stones || 0;
-    st.hp = Math.min(st.stats.maxHp, st.hp + Math.round(st.stats.maxHp * 0.12));
+    st.stones += cur.stones;
+    const healFrac = cur.type === 'rest' ? 0.4 : 0.08;
+    st.hp = Math.min(st.stats.maxHp, st.hp + Math.round(st.stats.maxHp * healFrac));
+    st.poison = 0;
+    // Card reward: pick the most useful of 3 (merge-aware), skip if weak.
+    if (BOT !== 'nocards') {
+      const choices = X.pickCardRewardIds();
+      const pref = ['blade', 'iron', 'aegis', 'gale', 'vital', 'keen', 'drain', 'draw', 'flame'];
+      const pick = choices.sort((a, b) => pref.indexOf(a) - pref.indexOf(b))[0];
+      st.deck.push(makeCard(pick));
+      // Merge 3 identical tier-1 cards when possible.
+      for (const id of pref) {
+        const idxs = st.deck.map((c, i) => c.defId === id && c.tier === 1 ? i : -1).filter(i => i >= 0);
+        if (idxs.length >= 3) {
+          idxs.slice(0, 3).sort((a, b) => b - a).forEach(i => st.deck.splice(i, 1));
+          st.deck.push({ uid: uid++, defId: id, tier: 2 });
+          break;
+        }
+      }
+      if (st.hp < st.stats.maxHp * 0.45 && st.stones >= 20) {
+        st.stones -= 20;
+        st.hp = Math.min(st.stats.maxHp, st.hp + Math.round(st.stats.maxHp * 0.35));
+      }
+    }
+    cur = chooseNext(st, map, cur);
   }
-  return stages;
+  return nodes;
 }
 
-const runs = parseInt(process.argv[2] || '400', 10);
-{
-  const all = Array.from({ length: runs }, () => run());
-  const cleared = all.filter(r => r.length === ENCOUNTERS.length && r[r.length - 1].win).length;
-  console.log(`\n== random 6-8 deck (runs=${runs}, full clear ${(cleared / runs * 100).toFixed(1)}%)`);
-  const clearedRuns = all.filter(r => r.length === ENCOUNTERS.length && r[r.length - 1].win);
-  if (clearedRuns.length) {
-    const tot = f => clearedRuns.reduce((a, r) => a + r.reduce((x, s) => x + f(s), 0), 0) / clearedRuns.length;
-    console.log(`   cleared-run totals: time ${tot(s => s.time).toFixed(0)}s cards ${tot(s => s.cardsPlayed).toFixed(1)} grownAtk ${tot(s => s.grownAtk).toFixed(0)} grownDef ${tot(s => s.grownDef).toFixed(0)} grownHp ${tot(s => s.grownHp).toFixed(0)} grownAspd ${tot(s => s.grownAspd).toFixed(2)}`);
-  }
-  for (let s = 0; s < ENCOUNTERS.length; s++) {
-    const reached = all.filter(r => r.length > s);
-    const wins = reached.filter(r => r[s].win);
-    const avg = (arr, f) => arr.length ? (arr.reduce((a, r) => a + f(r[s]), 0) / arr.length) : 0;
-    console.log(`stage ${s + 1}: reach ${reached.length} win% ${reached.length ? (wins.length / reached.length * 100).toFixed(1) : '-'} time ${avg(wins, x => x.time).toFixed(1)}s cards ${avg(wins, x => x.cardsPlayed).toFixed(1)} grown(atk/def/hp/aspd) ${avg(wins, x => x.grownAtk).toFixed(1)}/${avg(wins, x => x.grownDef).toFixed(1)}/${avg(wins, x => x.grownHp).toFixed(0)}/${avg(wins, x => x.grownAspd).toFixed(2)} dmgTaken ${avg(reached, x => x.dmgTaken).toFixed(0)} hpLeft ${avg(wins, x => x.hpLeft).toFixed(0)} deck ${avg(reached, x => x.deckSize).toFixed(1)}`);
-  }
+const runs = parseInt(process.argv[2] || '200', 10);
+const all = Array.from({ length: runs }, () => run());
+const cleared = all.filter(r => r.length === 30 && r[29].win);
+console.log(`\n== scenario map 30 nodes (runs=${runs}, full clear ${(cleared.length / runs * 100).toFixed(1)}%)`);
+const phaseMobs = [0, 1, 2].map(ph => {
+  const vals = all.filter(r => r.length > ph * 10 + 9)
+    .map(r => r.slice(ph * 10, ph * 10 + 10).reduce((a, n) => a + n.mobs, 0));
+  return vals.length ? Math.round(vals.reduce((a, v) => a + v, 0) / vals.length) : 0;
+});
+console.log(`   avg mobs per phase (reached runs): ${phaseMobs.join(' / ')}`);
+if (cleared.length) {
+  const tot = f => cleared.reduce((a, r) => a + r.reduce((x, n) => x + f(n), 0), 0) / cleared.length;
+  console.log(`   cleared-run totals: battle time ${tot(n => n.time).toFixed(0)}s (${(tot(n => n.time) / 60).toFixed(1)}min) cards ${tot(n => n.cardsPlayed).toFixed(0)} mobs ${tot(n => n.mobs).toFixed(0)}`);
+}
+const deathLayers = {};
+all.filter(r => !r[r.length - 1].win).forEach(r => {
+  const l = r[r.length - 1].layer; deathLayers[l] = (deathLayers[l] || 0) + 1;
+});
+console.log('   death layer distribution:', JSON.stringify(deathLayers));
+for (let l = 0; l < 30; l += 3) {
+  const reached = all.filter(r => r.length > l);
+  const wins = reached.filter(r => r[l].win);
+  const avg = f => wins.length ? wins.reduce((a, r) => a + f(r[l]), 0) / wins.length : 0;
+  console.log(`layer ${l + 1}: reach ${reached.length} win% ${reached.length ? (wins.length / reached.length * 100).toFixed(1) : '-'} time ${avg(n => n.time).toFixed(0)}s cards ${avg(n => n.cardsPlayed).toFixed(1)} mobs ${avg(n => n.mobs).toFixed(0)} hpLeft ${avg(n => n.hpLeft).toFixed(0)}`);
 }
