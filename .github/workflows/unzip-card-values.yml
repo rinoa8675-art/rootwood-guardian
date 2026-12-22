@@ -1,0 +1,40 @@
+name: Unzip card values fix
+on:
+  push:
+    branches: [main]
+    paths: ['rootwood-guardian-card-values-fix.zip']
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract over repository root
+        run: |
+          python3 - <<'PY'
+          import zipfile, os, pathlib, shutil
+          prefix = 'rootwood-guardian/'
+          with zipfile.ZipFile('rootwood-guardian-card-values-fix.zip') as z:
+              for info in z.infolist():
+                  name = info.filename.replace(chr(92), '/')
+                  if name.startswith(prefix):
+                      name = name[len(prefix):]
+                  if not name or name.endswith('/'):
+                      continue
+                  if name.startswith('__MACOSX/') or os.path.basename(name) == '.DS_Store':
+                      continue
+                  dest = pathlib.Path(name)
+                  if dest.is_absolute() or '..' in dest.parts:
+                      raise ValueError('unsafe path: ' + name)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  with z.open(info) as src, open(dest, 'wb') as out:
+                      shutil.copyfileobj(src, out)
+                  print(name)
+          PY
+          rm -f rootwood-guardian-card-values-fix.zip .github/workflows/unzip-card-values.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Apply card values fix from zip'
+          git push
