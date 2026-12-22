@@ -1,0 +1,32 @@
+name: unpack-ls-merge
+on:
+  push:
+    paths:
+      - rootwood-guardian-ls-merge-fix.zip
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack zip to repo root
+        run: |
+          set -e
+          ls -lh rootwood-guardian-ls-merge-fix.zip
+          rm -rf /tmp/unpacked && mkdir -p /tmp/unpacked
+          unzip -q rootwood-guardian-ls-merge-fix.zip -d /tmp/unpacked
+          ls -la /tmp/unpacked
+          if [ -d /tmp/unpacked/rootwood-guardian ]; then SRC=/tmp/unpacked/rootwood-guardian; else SRC=/tmp/unpacked; fi
+          echo "SRC=$SRC"
+          ls -la "$SRC"
+          cp -a "$SRC"/. ./
+          rm -f rootwood-guardian-ls-merge-fix.zip
+          rm -f .github/workflows/unpack-ls-merge.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git status --short
+          git commit -m '흡혈·합성 수정본 업로드' || echo 'no changes'
+          git push
