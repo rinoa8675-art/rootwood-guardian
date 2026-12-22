@@ -118,7 +118,7 @@ function applyOrientationMode() {
   rootStyle.setProperty('--vp-top', Math.round(vv ? vv.offsetTop : 0) + 'px');
   rootStyle.setProperty('--vp-left', Math.round(vv ? vv.offsetLeft : 0) + 'px');
 
-  const shouldForce = false; // portrait stays upright; CSS portrait layout handles it
+  const shouldForce = vpH > vpW; // default landscape: portrait phones get the wide battle layout, sized from visualViewport so browser chrome never clips it
 
   document.documentElement.classList.toggle('force-landscape', shouldForce);
 
@@ -274,7 +274,7 @@ function effectiveCardDef(card) {
   const tier = cardTier(card);
   if (tier === 1) return base;
   const mult = CARD_TIER_MULT[tier - 1];
-  const def = { ...base, cost: base.cost + (tier - 1) };
+  const def = { ...base, cost: base.cost + (tier - 1) * 10 };
   if (base.kind === 'permanent') {
     const [stat, value] = Object.entries(base.stat)[0];
     def.stat = { [stat]: stat === 'aspd' ? +(value * mult).toFixed(2) : Math.round(value * mult) };
@@ -301,6 +301,10 @@ function enemyCurveScales(stageIndex) {
   const ramp = Math.min(1, stageIndex / BALANCE.earlyRampLayers);
   hpScale *= BALANCE.earlyHpMult + (1 - BALANCE.earlyHpMult) * ramp;
   atkScale *= BALANCE.earlyAtkMult + (1 - BALANCE.earlyAtkMult) * ramp;
+  const late = Math.max(0, stageIndex - BALANCE.lateStartLayer);
+  const late2 = Math.max(0, stageIndex - BALANCE.late2StartLayer);
+  hpScale *= 1 + late * BALANCE.lateHpPerLayer + late2 * BALANCE.late2HpPerLayer;
+  atkScale *= 1 + late * BALANCE.lateAtkPerLayer + late2 * BALANCE.late2AtkPerLayer;
   return { hpScale, atkScale };
 }
 
@@ -1035,15 +1039,17 @@ function renderHand() {
 
   if (!row || !state) return;
 
-  row.innerHTML = state.hand.map((card, i) => {
-
+  // Fixed 6 slots: empty slots stay as placeholders so the battle
+  // arena height never moves as cards are played or drawn.
+  const slots = [];
+  for (let i = 0; i < HAND_SIZE; i++) {
+    const card = state.hand[i];
+    if (!card) { slots.push('<div class="hand-slot-empty" aria-hidden="true"></div>'); continue; }
     const def = effectiveCardDef(card);
-
     const canPlay = state.battleActive && !state.waveCleared && state.ki >= def.cost;
-
-    return buildCardHTML(card, { playable: canPlay, unplayable: !canPlay, hotkey: i + 1, attr: `data-hand-idx="${i}"` });
-
-  }).join('');
+    slots.push(buildCardHTML(card, { playable: canPlay, unplayable: !canPlay, hotkey: i + 1, attr: `data-hand-idx="${i}"` }));
+  }
+  row.innerHTML = slots.join('');
 
   row.querySelectorAll('[data-hand-idx]').forEach(el => {
 
@@ -1246,7 +1252,7 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
 
     if (state.stats.atk >= 30) {
 
-      state.ki = Math.min(state.maxKi, state.ki + 0.7);
+      state.ki = Math.min(state.maxKi, state.ki + 7);
 
     }
 
@@ -1488,7 +1494,7 @@ function resolveEnemyAttack(enemy) {
       if (drained > 0) spawnFloater(getEnemyPos(enemy).x + 18, enemyHeadY(enemy) + 18,
         `♥ +${Math.round(drained)}`, '#5df0a0', 14, true, 'heal');
     }
-    if (enemy.behavior === 'siphon') { state.ki = Math.max(0, state.ki - 0.7); spawnFloater(hpPos.x + 20, hpPos.y - 104, '기 -0.7', '#c9a7ff', 12, true); }
+    if (enemy.behavior === 'siphon') { state.ki = Math.max(0, state.ki - 7); spawnFloater(hpPos.x + 20, hpPos.y - 104, '기 -7', '#c9a7ff', 12, true); }
     if (enemy.behavior === 'curse') { state.heroCurseTimer = 4; state.heroWeakenTimer = 4; }
   }
 

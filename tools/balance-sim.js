@@ -5,7 +5,8 @@
 // attacks, single-target basic attack, ki-cost card refill (no stone draw),
 // spawn intensity, card reward after every node.
 // Policies: BOT=greedy (default, plays cards + ki draws + path choice),
-// BOT=nocards (never plays a card: must lose early), BOT=random-path.
+// BOT=nocards, BOT=random-reward (random reward pick, no merge/purge),
+// BOT=good-deck (greedy pick + merge + purge weakest).
 // Usage: node tools/balance-sim.js [runs]   e.g. BOT=nocards node tools/balance-sim.js 200
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8');
@@ -27,7 +28,7 @@ function effDef(card) {
   const base = X.CARD_DEFS[card.defId], tier = card.tier || 1;
   if (tier === 1) return base;
   const mult = X.CARD_TIER_MULT[tier - 1];
-  const def = { ...base, cost: base.cost + tier - 1 };
+  const def = { ...base, cost: base.cost + (tier - 1) * 10 };
   if (base.kind === 'permanent') {
     const [stat, value] = Object.entries(base.stat)[0];
     def.stat = { [stat]: stat === 'aspd' ? +(value * mult).toFixed(2) : Math.round(value * mult) };
@@ -40,8 +41,11 @@ function battle(st, node) {
   const layer = node.layer, tier = X.tierForLayer('scenario', layer);
   const enc = X.encounterFromNode(node);
   const ramp = Math.min(1, layer / B.earlyRampLayers);
-  const hpScale = (1 + layer * B.enemyHpScale) * (B.earlyHpMult + (1 - B.earlyHpMult) * ramp);
-  const atkScale = (1 + layer * B.enemyAtkScale) * (B.earlyAtkMult + (1 - B.earlyAtkMult) * ramp);
+  const late = Math.max(0, layer - B.lateStartLayer), late2 = Math.max(0, layer - B.late2StartLayer);
+  const hpScale = (1 + layer * B.enemyHpScale) * (B.earlyHpMult + (1 - B.earlyHpMult) * ramp)
+    * (1 + late * B.lateHpPerLayer + late2 * B.late2HpPerLayer);
+  const atkScale = (1 + layer * B.enemyAtkScale) * (B.earlyAtkMult + (1 - B.earlyAtkMult) * ramp)
+    * (1 + late * B.lateAtkPerLayer + late2 * B.late2AtkPerLayer);
   const waves = X.buildEncounterWaves(enc, tier);
   const queue = []; // current wave pending spawns
   const totalMobs = waves.reduce((a, w) => a + w.length, 0);
@@ -141,9 +145,9 @@ function battle(st, node) {
       // but keeps enough ki to play a card after drawing when possible.
       while (hand.length < X.HAND_SIZE && (draw.length || discard.length)) {
         const cost = B.kiDrawCost;
-        const wantDraw = hand.length <= 2 || st.ki >= cost + 4;
+        const wantDraw = hand.length <= 2 || st.ki >= cost + 40;
         if (!wantDraw || st.ki < cost) break;
-        if (hand.length > 0 && st.ki - cost < 1 && hand.some(c => effDef(c).cost <= st.ki)) break;
+        if (hand.length > 0 && st.ki - cost < 10 && hand.some(c => effDef(c).cost <= st.ki)) break;
         st.ki -= cost; kiDraws++; drawCards(B.kiDrawCards || 1);
       }
       let guard = 0;
@@ -194,7 +198,7 @@ function battle(st, node) {
         if (e.behavior === 'venom') st.poison = Math.min(24, (st.poison || 0) + 3);
         if (e.behavior === 'curse') { st.curseT = 4; st.weakenT = 4; }
         if (e.behavior === 'heavy') st.breakT = 4;
-        if (e.behavior === 'siphon') st.ki = Math.max(0, st.ki - 0.7);
+        if (e.behavior === 'siphon') st.ki = Math.max(0, st.ki - 7);
         if (e.behavior === 'drain') e.hp = Math.min(e.maxHp, e.hp + Math.round(rem * 0.6));
       }
     });
@@ -239,10 +243,19 @@ function run() {
     if (BOT !== 'nocards') {
       const choices = X.pickCardRewardIds(Math.random, cur.layer);
       const pref = ['blade', 'sweep', 'iron', 'aegis', 'gale', 'vital', 'snipe', 'keen', 'drain', 'draw', 'flame'];
-      const pick = choices.sort((a, b) => pref.indexOf(a) - pref.indexOf(b))[0];
+      const pick = BOT === 'random-reward'
+        ? choices[Math.floor(Math.random() * choices.length)]
+        : choices.sort((a, b) => pref.indexOf(a) - pref.indexOf(b))[0];
       st.deck.push(makeCard(pick));
-      // Merge 3 identical tier-1 cards when possible.
-      for (const id of pref) {
+      // Good-deck bot also purges its weakest card when it can afford it.
+      if (BOT === 'good-deck' && st.stones >= 15 && st.deck.length > 8) {
+        const weak = [...st.deck].sort((a, b) => pref.indexOf(b.defId) - pref.indexOf(a.defId))[0];
+        if (weak && pref.indexOf(weak.defId) >= 7) {
+          st.deck.splice(st.deck.indexOf(weak), 1); st.stones -= 15;
+        }
+      }
+      // Merge 3 identical tier-1 cards when possible (random-reward never merges).
+      for (const id of (BOT === 'random-reward' ? [] : pref)) {
         const idxs = st.deck.map((c, i) => c.defId === id && c.tier === 1 ? i : -1).filter(i => i >= 0);
         if (idxs.length >= 3) {
           idxs.slice(0, 3).sort((a, b) => b - a).forEach(i => st.deck.splice(i, 1));

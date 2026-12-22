@@ -1076,3 +1076,55 @@ html.force-landscape #app {
   .reward-add-btn { width: 100%; padding: 8px 4px; font-size: 11.5px; }
   .deck-row { max-width: 100%; }
 }
+
+/* ===== Default landscape + fixed 6-slot hand (2026-12-22) =====
+   Portrait phones are rotated into the wide layout. Size comes from
+   visualViewport (--vp-w/--vp-h set in JS), so Samsung browser chrome
+   cannot clip the app. Text stays horizontal inside the rotated app. */
+html.force-landscape #app {
+  position: fixed; top: 50%; left: 50%;
+  width: var(--vp-h, 100dvh); height: var(--vp-w, 100dvw);
+  max-width: none; max-height: none;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center; overflow: hidden;
+}
+/* Undo portrait stacking inside the rotated (landscape) app. */
+html.force-landscape #screen-title { padding: 12px; overflow: hidden; }
+html.force-landscape .title-card { max-width: 520px; padding: 14px 20px 12px; margin: 0; }
+html.force-landscape .title-main { font-size: 28px; }
+html.force-landscape .mode-select { flex-direction: row; flex-wrap: wrap; gap: 7px; margin: 0 0 10px; }
+html.force-landscape .mode-btn { flex: 1 1 0; width: auto; min-width: 120px; padding: 8px 10px; }
+html.force-landscape .mode-btn .mode-name { font-size: 14px; }
+html.force-landscape #btn-start { width: auto; padding: 11px 34px !important; font-size: 15px !important; }
+html.force-landscape .battle-dock { flex-direction: row; align-items: stretch; }
+html.force-landscape .stage-pill { top: 6px; bottom: auto; }
+html.force-landscape .battle-util-row .lang-switch { display: inline-flex; }
+html.force-landscape .prep-top-bar, html.force-landscape .prep-summary-chips { flex-wrap: nowrap; }
+html.force-landscape .reward-grid { display: flex; flex-wrap: nowrap; }
+html.force-landscape .relic-grid, html.force-landscape .story-choices, html.force-landscape .route-choices-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.force-landscape .map-stage-row { flex-direction: row; }
+html.force-landscape .deck-setup-grid { grid-template-columns: minmax(0, 1fr); }
+
+/* Fixed hand dock: exactly 6 slots, fixed height in every orientation.
+   Playing/drawing cards can never resize the battle arena. */
+.battle-dock { flex: 0 0 104px; height: 104px; min-height: 104px; max-height: 104px; flex-direction: row; align-items: stretch; gap: 8px; padding: 6px 10px; overflow: hidden; }
+.hand-row {
+  flex: 1 1 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px; height: 92px; min-height: 92px; max-height: 92px;
+  padding: 0; overflow: hidden; flex-wrap: nowrap; justify-content: stretch;
+}
+.hand-row .game-card, .hand-row .hand-slot-empty {
+  width: auto; max-width: none; min-width: 0; height: 92px; min-height: 92px; max-height: 92px;
+}
+.hand-slot-empty { border: 1px dashed rgba(255,255,255,.14); border-radius: 9px; background: rgba(255,255,255,.025); }
+.paid-draw-btn { flex: 0 0 92px; width: 92px; height: 92px; min-height: 92px; max-height: 92px; font-size: 12px; line-height: 1.35; white-space: normal; word-break: keep-all; }
+#battle-stage-wrap { flex: 1 1 auto; min-height: 0; }
+@media (max-height: 460px) and (orientation: landscape), (max-width: 900px) and (orientation: portrait) {
+  .battle-dock { flex-basis: 96px; height: 96px; min-height: 96px; max-height: 96px; padding: 5px 8px; }
+  .hand-row, .hand-row .game-card, .hand-row .hand-slot-empty, .paid-draw-btn { height: 86px; min-height: 86px; max-height: 86px; }
+  .paid-draw-btn { flex-basis: 80px; width: 80px; font-size: 11px; }
+}
+html.force-landscape .battle-dock { flex-basis: 96px; height: 96px; min-height: 96px; max-height: 96px; padding: 5px 8px; }
+html.force-landscape .hand-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); height: 86px; min-height: 86px; max-height: 86px; gap: 6px; padding: 0; overflow: hidden; flex-wrap: nowrap; }
+html.force-landscape .hand-row .game-card, html.force-landscape .hand-row .hand-slot-empty { width: auto; max-width: none; min-width: 0; height: 86px; min-height: 86px; max-height: 86px; }
+html.force-landscape .paid-draw-btn { flex: 0 0 80px; width: 80px; height: 86px; min-height: 86px; max-height: 86px; font-size: 11px; }

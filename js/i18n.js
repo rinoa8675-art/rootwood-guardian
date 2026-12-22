@@ -37,7 +37,7 @@ const I18N = {
       kiSlow: '기 회복 -15%', tempWeak: '일시 카드 효과 -30%',
       growthWeak: '영구 상승 -30%', hpCap: '전투 시작 체력 최대 85%',
       drawPricey: '카드 뽑기 기 2배', enrageFast: '적 분노 6초부터',
-      handSmall: '손패 4장', shieldWeak: '보호막 효과 -50%',
+      handSmall: '손패 5장', shieldWeak: '보호막 효과 -50%',
       atkWeak: '기본 공격 -15%', abyssCore: '기 회복·영구 상승 -25%'
     },
 
@@ -62,13 +62,13 @@ const I18N = {
     deckSetupKicker: '전투 시작 전 · 초기 덱 설정',
 
     deckSetupTitle: '랜덤 초기 덱', deckRandom: '랜덤 덱',
-    deckPackInfo: '랜덤 초기팩 6~8장 · 대부분 기본 카드 · 공격·방어 최소 1장씩 · 손패 5장 · 보충은 기로',
-    drawBtn: c => `기 ${c} 카드 뽑기`, drawBtnFull: '손패 가득 참',
+    deckPackInfo: '랜덤 초기팩 6~8장 · 대부분 기본 카드 · 공격·방어 최소 1장씩 · 손패 6장 · 보충은 기 10 소모',
+    drawBtn: c => `기 ${c} 소모 카드 뽑기`, drawBtnFull: '손패 가득 참',
     tempNames: { damage: '피해', heal: '회복', burn: '화상', shield: '보호막', draw: '뽑기', aoe: '전체 피해', back: '후열 피해' },
 
     deckSetupSub: '6~8장이 랜덤으로 주어집니다. 고급 카드는 초반에 거의 안 나오고 뒤로 갈수록 나옵니다.',
 
-    deckSetupTotal: () => '랜덤 6~8장 · 손패 5장 · 영구 / 일시',
+    deckSetupTotal: () => '랜덤 6~8장 · 손패 6장 · 영구 / 일시',
 
     deckSetupCount: n => `×${n}장`,
 
@@ -373,7 +373,7 @@ const I18N = {
       kiSlow: 'Ki regen -15%', tempWeak: 'Temporary cards -30%',
       growthWeak: 'Permanent gains -30%', hpCap: 'Battle start HP capped at 85%',
       drawPricey: 'Ki draw costs double', enrageFast: 'Enemy enrage from 6s',
-      handSmall: 'Hand size 4', shieldWeak: 'Shield effect -50%',
+      handSmall: 'Hand size 5', shieldWeak: 'Shield effect -50%',
       atkWeak: 'Basic attack -15%', abyssCore: 'Ki regen & permanent gains -25%'
     },
 
@@ -398,13 +398,13 @@ const I18N = {
     deckSetupKicker: 'Before battle · Starter deck',
 
     deckSetupTitle: 'Random starter deck', deckRandom: 'Random deck',
-    deckPackInfo: 'Random starter pack 6-8 cards · permanent/temporary · at least 1 attack & 1 defense · hand of 5',
-    drawBtn: c => `Ki ${c} Draw`, drawBtnFull: 'Hand full',
+    deckPackInfo: 'Random starter pack 6-8 cards · permanent/temporary · at least 1 attack & 1 defense · hand of 6 · refill costs 10 Ki',
+    drawBtn: c => `Draw · ${c} Ki`, drawBtnFull: 'Hand full',
     tempNames: { damage: 'Damage', heal: 'Heal', burn: 'Burn', shield: 'Shield', draw: 'Draw', aoe: 'All-enemy damage', back: 'Back-row damage' },
 
     deckSetupSub: 'Random 6-8 cards, mostly basic. Advanced cards appear later.',
 
-    deckSetupTotal: () => 'Random 6-8 cards · hand of 5 · permanent / temporary',
+    deckSetupTotal: () => 'Random 6-8 cards · hand of 6 · refill costs 10 Ki · permanent / temporary',
 
     deckSetupCount: n => `×${n}`,
 
@@ -709,7 +709,7 @@ const I18N = {
       kiSlow: '气恢复 -15%', tempWeak: '临时卡效果 -30%',
       growthWeak: '永久提升 -30%', hpCap: '战斗开始体力上限85%',
       drawPricey: '抽牌耗气翻倍', enrageFast: '敌人6秒起狂怒',
-      handSmall: '手牌4张', shieldWeak: '护盾效果 -50%',
+      handSmall: '手牌6张', shieldWeak: '护盾效果 -50%',
       atkWeak: '基础攻击 -15%', abyssCore: '气恢复与永久提升 -25%'
     },
 
@@ -734,13 +734,13 @@ const I18N = {
     deckSetupKicker: '战斗开始前 · 初始卡组',
 
     deckSetupTitle: '随机初始卡组', deckRandom: '随机卡组',
-    deckPackInfo: '随机初始包6~8张 · 永久/临时卡 · 攻击·防御各至少1张 · 手牌5张',
+    deckPackInfo: '随机初始包6~8张 · 永久/临时卡 · 攻击·防御各至少1张 · 手牌6张',
     drawBtn: c => `气 ${c} 抽牌`, drawBtnFull: '手牌已满',
     tempNames: { damage: '伤害', heal: '回复', burn: '灼烧', shield: '护盾', draw: '抽牌', aoe: '全体伤害', back: '后排伤害' },
 
     deckSetupSub: '随机6~8张，多为基础卡。高级卡后期才会出现。',
 
-    deckSetupTotal: () => '随机6~8张 · 手牌5张 · 永久 / 临时',
+    deckSetupTotal: () => '随机6~8张 · 手牌6张 · 永久 / 临时',
 
     deckSetupCount: n => `×${n}张`,
 

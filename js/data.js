@@ -115,17 +115,17 @@ const CARD_ICONS = {
 const CARD_DEFS = {
   // Cards are split by kind. A permanent card only raises one permanent
   // stat; a temporary card only applies one immediate battle effect.
-  blade: { id: 'blade', rarity: 'common', kind: 'permanent', cost: 2, color: '#dc4c59', stat: { atk: 6 } },
-  gale:  { id: 'gale',  rarity: 'rare', kind: 'permanent', cost: 2, color: '#57c268', stat: { aspd: 0.25 } },
-  iron:  { id: 'iron',  rarity: 'common', kind: 'permanent', cost: 2, color: '#708ca8', stat: { def: 3 } },
-  vital: { id: 'vital', rarity: 'common', kind: 'permanent', cost: 2, color: '#eb637c', stat: { maxHp: 18 } },
-  keen:  { id: 'keen',  rarity: 'common', kind: 'temporary', cost: 2, color: '#f09b38', temp: { type: 'damage', value: 36 } },
-  drain: { id: 'drain', rarity: 'common', kind: 'temporary', cost: 2, color: '#a864bd', temp: { type: 'heal', value: 32 } },
-  flame: { id: 'flame', rarity: 'rare', kind: 'temporary', cost: 3, color: '#e86b38', temp: { type: 'burn', value: 8 } },
-  aegis: { id: 'aegis', rarity: 'common', kind: 'temporary', cost: 2, color: '#ebd45c', temp: { type: 'shield', value: 36 } },
-  sweep: { id: 'sweep', rarity: 'epic', kind: 'temporary', cost: 3, color: '#ff9a5c', temp: { type: 'aoe', value: 24 } },
-  snipe: { id: 'snipe', rarity: 'epic', kind: 'temporary', cost: 2, color: '#5fd4a8', temp: { type: 'back', value: 58 } },
-  draw:  { id: 'draw',  rarity: 'rare', kind: 'temporary', cost: 1, color: '#5fd4a8', temp: { type: 'draw', value: 2 } }
+  blade: { id: 'blade', rarity: 'common', kind: 'permanent', cost: 20, color: '#dc4c59', stat: { atk: 6 } },
+  gale:  { id: 'gale',  rarity: 'rare', kind: 'permanent', cost: 20, color: '#57c268', stat: { aspd: 0.25 } },
+  iron:  { id: 'iron',  rarity: 'common', kind: 'permanent', cost: 20, color: '#708ca8', stat: { def: 3 } },
+  vital: { id: 'vital', rarity: 'common', kind: 'permanent', cost: 20, color: '#eb637c', stat: { maxHp: 18 } },
+  keen:  { id: 'keen',  rarity: 'common', kind: 'temporary', cost: 20, color: '#f09b38', temp: { type: 'damage', value: 36 } },
+  drain: { id: 'drain', rarity: 'common', kind: 'temporary', cost: 20, color: '#a864bd', temp: { type: 'heal', value: 32 } },
+  flame: { id: 'flame', rarity: 'rare', kind: 'temporary', cost: 30, color: '#e86b38', temp: { type: 'burn', value: 8 } },
+  aegis: { id: 'aegis', rarity: 'common', kind: 'temporary', cost: 20, color: '#ebd45c', temp: { type: 'shield', value: 36 } },
+  sweep: { id: 'sweep', rarity: 'epic', kind: 'temporary', cost: 30, color: '#ff9a5c', temp: { type: 'aoe', value: 24 } },
+  snipe: { id: 'snipe', rarity: 'epic', kind: 'temporary', cost: 20, color: '#5fd4a8', temp: { type: 'back', value: 58 } },
+  draw:  { id: 'draw',  rarity: 'rare', kind: 'temporary', cost: 10, color: '#5fd4a8', temp: { type: 'draw', value: 2 } }
 };
 
 const CARD_IDS = Object.keys(CARD_DEFS);
@@ -139,7 +139,7 @@ const CARD_IDS = Object.keys(CARD_DEFS);
 // No free refill: playing a card does NOT draw a replacement. New cards
 // come from spending ki to draw (Racine-style: ki regen is the limiter,
 // not stones) or from playing a draw card.
-const HAND_SIZE = 5;
+const HAND_SIZE = 6; // fixed 6 hand slots; dock height never changes with hand count
 
 // Single source of truth for combat pacing. game.js and tools/balance-sim.js
 // both read these, so simulation numbers match the shipped game.
@@ -152,11 +152,11 @@ const HAND_SIZE = 5;
 //   growthLateMult. A slow defensive deck therefore cannot out-grow a fast
 //   deck just by dragging the same battle out longer.
 const BALANCE = {
-  kiRegen: 1.0,
-  startKi: 3,
-  maxKi: 10,
-  enemyHpScale: 0.78,
-  enemyAtkScale: 0.10,
+  kiRegen: 10, // ki scale x10: draw costs 10 ki, a normal card 20
+  startKi: 30,
+  maxKi: 100,
+  enemyHpScale: 0.88,
+  enemyAtkScale: 0.14,
   bossAtkScale: 0.05,
   bossHpScale: 0.08,
   enrageStartSec: 16,
@@ -166,7 +166,7 @@ const BALANCE = {
   growthLateMult: 0.35,
   // Card refill costs ki, never stones. Ki regen (0.9/s) is what stops
   // infinite cycling: draw (1) + play (usually 2) = ~3s per card.
-  kiDrawCost: 1,
+  kiDrawCost: 10,
   kiDrawCards: 1,
   // Wave defense: a node is split into timed waves. The next wave arrives
   // on the clock whether or not the current one is cleared, so slow kills
@@ -175,10 +175,10 @@ const BALANCE = {
   // the next wave in after a short breather instead of rewarding waiting.
   waveSize: 5,
   waveAliveCap: 12,
-  waveIntervalSec: 12,
-  waveIntervalMinSec: 6.5,
-  waveSpawnGapSec: 0.55,
-  waveBreatherSec: 1.2,
+  waveIntervalSec: 16,
+  waveIntervalMinSec: 9,
+  waveSpawnGapSec: 0.9,
+  waveBreatherSec: 2.0,
   waveBuffPerWave: 0.06,
   rangedStopBonus: 118,
   rangedProjectileSec: 0.55,
@@ -187,6 +187,12 @@ const BALANCE = {
   fodderHpMult: { normal: 0.55, tank: 0.8, elite: 1, boss: 1 },
   enemyAtkMult: 0.34,
   earlyRampLayers: 9,
+  // Late kink: after phase 1 enemies gain extra HP/ATK per layer (and
+  // again after phase 2), so a snowballed deck still has to be a good
+  // deck. Layer 0 is untouched: the first node stays clearable with
+  // the starter pack.
+  lateStartLayer: 9, lateHpPerLayer: 0.035, lateAtkPerLayer: 0.022,
+  late2StartLayer: 19, late2HpPerLayer: 0.035, late2AtkPerLayer: 0.022,
   earlyAtkMult: 0.34,
   earlyHpMult: 0.70,
   // Basic attack is single-target only. Multi-target hits come from
@@ -465,7 +471,7 @@ function buildEncounterWaves(enc, tier, random = Math.random) {
 // Later layers and later waves arrive faster.
 function waveIntervalFor(layer, waveIndex) {
   return Math.max(BALANCE.waveIntervalMinSec,
-    BALANCE.waveIntervalSec - layer * 0.19 - waveIndex * 0.4);
+    BALANCE.waveIntervalSec - layer * 0.15 - waveIndex * 0.3);
 }
 // Back-compat helper (older callers/tests): first wave of the queue.
 function pickEncounterEnemies(enc, stageIndex) {
@@ -538,7 +544,7 @@ const ABYSS_RULES = [
   { id: 'hpCap',      startHpCapMult: 0.85 },
   { id: 'drawPricey', kiDrawMult: 2 },
   { id: 'enrageFast', enrageStartSec: 25 },
-  { id: 'handSmall',  handSize: 4 },
+  { id: 'handSmall',  handSize: 5 },
   { id: 'shieldWeak', shieldMult: 0.5 },
   { id: 'atkWeak',    heroAtkMult: 0.85 },
   { id: 'abyssCore',  kiRegenMult: 0.75, growthMult: 0.75 }
