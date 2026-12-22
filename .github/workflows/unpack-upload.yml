@@ -1,0 +1,38 @@
+name: unpack-upload
+"on":
+  push:
+    branches: [main]
+    paths: ["rootwood-difficulty-curve-fix.zip"]
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack zip over repository root
+        run: |
+          set -euo pipefail
+          if unzip -Z1 rootwood-difficulty-curve-fix.zip | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "Unsafe path in zip" >&2
+            exit 1
+          fi
+          rm -rf /tmp/unpack /tmp/stage
+          mkdir -p /tmp/unpack /tmp/stage
+          unzip -q rootwood-difficulty-curve-fix.zip -d /tmp/unpack
+          rsync -a --exclude='rootwood-guardian/' --exclude='__MACOSX/' --exclude='.DS_Store' /tmp/unpack/ /tmp/stage/
+          if [ -d /tmp/unpack/rootwood-guardian ]; then
+            rsync -a --exclude='__MACOSX/' --exclude='.DS_Store' /tmp/unpack/rootwood-guardian/ /tmp/stage/
+          fi
+          test -f /tmp/stage/index.html
+          rsync -a --exclude='.git/' /tmp/stage/ ./
+          rm -f rootwood-difficulty-curve-fix.zip .github/workflows/unpack-upload.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Apply difficulty curve fix from uploaded zip"
+          git push
