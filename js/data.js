@@ -155,8 +155,8 @@ const BALANCE = {
   kiRegen: 10, // ki scale x10: draw costs 10 ki, a normal card 20
   startKi: 30,
   maxKi: 100,
-  enemyHpScale: 0.88,
-  enemyAtkScale: 0.14,
+  enemyHpScale: 0.80,
+  enemyAtkScale: 0.12,
   bossAtkScale: 0.05,
   bossHpScale: 0.08,
   enrageStartSec: 16,
@@ -182,19 +182,25 @@ const BALANCE = {
   waveBuffPerWave: 0.06,
   rangedStopBonus: 118,
   rangedProjectileSec: 0.55,
-  intensityPerSpawn: 0.018,
+  intensityPerSpawn: 0.025,
   intensityCap: 0.55,
   fodderHpMult: { normal: 0.55, tank: 0.8, elite: 1, boss: 1 },
   enemyAtkMult: 0.34,
-  earlyRampLayers: 9,
-  // Late kink: after phase 1 enemies gain extra HP/ATK per layer (and
-  // again after phase 2), so a snowballed deck still has to be a good
-  // deck. Layer 0 is untouched: the first node stays clearable with
-  // the starter pack.
-  lateStartLayer: 9, lateHpPerLayer: 0.035, lateAtkPerLayer: 0.022,
-  late2StartLayer: 19, late2HpPerLayer: 0.035, late2AtkPerLayer: 0.022,
-  earlyAtkMult: 0.34,
-  earlyHpMult: 0.70,
+  earlyRampLayers: 13,
+  // Difficulty curve (2026-12-22, tools/balance-sim.js seeded runs):
+  // the early floor is higher so the first node cannot be cleared
+  // without playing cards, but the ramp is longer and the base slope
+  // lower, so layers 7-16 are easier than before (no mid-run wall).
+  // The late kinks start later and bite much harder, so pressure
+  // keeps rising after layer 19 instead of flattening out once the
+  // deck snowballs: vs the previous curve, enemy HP/ATK scale is
+  // ~1.2/1.5x at layer 0, ~0.9/0.8x at layer 10, ~1.0x at layer 19
+  // and ~1.6/1.6x at layer 29. A good deck clears; a random one
+  // almost never does.
+  lateStartLayer: 11, lateHpPerLayer: 0.06, lateAtkPerLayer: 0.04,
+  late2StartLayer: 19, late2HpPerLayer: 0.16, late2AtkPerLayer: 0.12,
+  earlyAtkMult: 0.50,
+  earlyHpMult: 0.85,
   // Basic attack is single-target only. Multi-target hits come from
   // strategy cards (aoe/back) so deck choices matter against waves.
   cleaveMults: [],
