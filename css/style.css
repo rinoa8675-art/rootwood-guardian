@@ -1234,3 +1234,61 @@ html.force-landscape .deck-row-right { flex-wrap: nowrap; }
 html.force-landscape .btn-purge, html.force-landscape .btn-merge { padding: 3px 5px; font-size: 9px; white-space: nowrap; }
 html.force-landscape .reward-slot .game-card { max-width: 170px; min-height: 118px; }
 html.force-landscape .reward-add-btn { max-width: 170px; }
+
+/* ===== Prep split: deck screen, then route screen (2026-12-22) =====
+   User screenshot: deck + map on one screen squashed everything.
+   Now one panel at a time, each using the full landscape screen. */
+.prep-tabs { display: none !important; }
+.prep-flow-bar { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; }
+.prep-flow-btn { min-height: 44px; padding: 10px 22px; font-size: 14px; font-weight: 800; white-space: nowrap; }
+#btn-to-route { margin-left: auto; }
+.prep-scroll { display: flex; flex-direction: column; overflow: hidden; }
+.prep-tab-panel { display: none !important; }
+.prep-tab-panel.active { display: flex !important; flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%; flex-direction: column; gap: 6px; }
+#tab-panel-deck .prep-sec { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 10px 12px; }
+.deck-status-list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 72px; gap: 8px; align-content: start; padding-right: 2px;
+}
+.deck-row { width: auto; max-width: none; margin: 0; height: 72px; min-height: 72px; max-height: 72px; padding: 8px 10px; overflow: hidden; }
+.deck-row-name { font-size: 14px; }
+.deck-row-sub { font-size: 11.5px; }
+.deck-row-desc { font-size: 10.5px; }
+.deck-row-right { flex-wrap: nowrap; }
+.btn-purge, .btn-merge { padding: 6px 9px; font-size: 11px; white-space: nowrap; }
+.synergy-strip { flex-shrink: 0; flex-wrap: wrap; }
+.syn-badge { font-size: 10px; padding: 2px 8px; }
+#tab-panel-route .map-panel { flex: 1 1 auto; min-height: 0; display: flex; }
+#tab-panel-route .map-stage-row { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: row; }
+#tab-panel-route .map-canvas-wrap { flex: 1 1 auto; height: auto; min-height: 190px; }
+.map-legend { width: 104px; flex-shrink: 0; font-size: 11px; padding: 8px 9px; }
+.prep-action-bar { flex-shrink: 0; display: flex; align-items: center; gap: 10px; }
+.prep-next-label { flex: 1 1 auto; text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route-node-info { font-size: 12px; padding: 7px 10px; }
+@media (max-width: 700px) and (orientation: portrait) {
+  .deck-status-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .map-legend { width: 82px; }
+}
+
+/* Fill deck screen: tiles stretch to use the full height, synergy chips fit. */
+.deck-status-list { grid-auto-rows: minmax(72px, 1fr); align-content: stretch; }
+.deck-row { height: auto; min-height: 72px; max-height: none; }
+.synergy-strip { display: flex; gap: 6px; overflow: hidden; }
+.syn-badge { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Force-landscape specificity fix: one prep panel at a time, full width. */
+html.force-landscape .prep-scroll {
+  display: flex; flex-direction: column; grid-template-columns: none;
+  flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; overflow: hidden; padding: 8px;
+}
+html.force-landscape .prep-tab-panel { display: none !important; }
+html.force-landscape .prep-tab-panel.active {
+  display: flex !important; flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%;
+  flex-direction: column; gap: 6px;
+}
+html.force-landscape .deck-status-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(72px, 1fr);
+}
+html.force-landscape .deck-row { height: auto; min-height: 72px; max-height: none; }
+html.force-landscape .synergy-strip { flex-wrap: nowrap; overflow: hidden; }
+html.force-landscape .syn-badge { flex: 1 1 0; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; }

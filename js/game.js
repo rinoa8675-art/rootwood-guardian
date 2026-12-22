@@ -78,9 +78,10 @@ function applyStaticI18N() {
 
   document.getElementById('btn-next-battle').textContent = t.nextBtn;
 
-  document.getElementById('tab-lbl-deck').textContent = t.tabDeck;
-
-  document.getElementById('tab-lbl-route').textContent = t.tabRoute;
+  const toRouteBtn = document.getElementById('btn-to-route');
+  if (toRouteBtn) toRouteBtn.textContent = t.tabRoute.replace(/^◈\s*/, '') + ' →';
+  const backDeckBtn = document.getElementById('btn-back-deck');
+  if (backDeckBtn) backDeckBtn.textContent = '← ' + t.tabDeck.replace(/^✦\s*/, '');
 
   document.getElementById('ui-end-top').textContent = t.endTopCards;
 
@@ -3069,7 +3070,7 @@ function drawEnemy(ctx, e, x, y, t) {
 
   ctx.fillStyle = '#f09b38'; ctx.beginPath(); ctx.roundRect(bx + 1, y + 8, (bw - 2) * Math.min(1, e.atkTimer), 3, 2); ctx.fill();
 
-  if (e.burn > 0) { ctx.fillStyle = '#ff9c54'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(`🔥 ${e.burn}`, x, by - 5); }
+  if (e.burn > 0) { ctx.fillStyle = '#ff9c54'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(`🔥 ${e.burn}`, x, by - 5); }
 
 }
 
@@ -3476,6 +3477,7 @@ function drawNodeMap() {
   const visited = new Set(state.visitedNodeIds || []);
   const reachable = new Set(reachableNextNodes().map(n => n.id));
   mapNodeCoords = [];
+  window.__mapNodeCoords = mapNodeCoords;
 
   // Edges first, chosen path highlighted.
   for (const layer of layers) {
@@ -3506,7 +3508,7 @@ function drawNodeMap() {
       const isCurrent = node.id === state.currentNodeId;
       const isSelected = node.id === state.selectedNodeId && state.phase === 'prep';
       const isReachable = reachable.has(node.id);
-      const r = node.type === 'boss' ? 15 : 12;
+      const r = node.type === 'boss' ? 22 : (isReachable || isSelected ? 19 : 15);
       mapNodeCoords.push({ node, x, y, r: isReachable ? r + 14 : r + 6 });
       if (isCurrent || isSelected) {
         const g = ctx.createRadialGradient(x, y, 4, x, y, r + 11);
@@ -3524,12 +3526,12 @@ function drawNodeMap() {
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = isSelected ? '#f5c85b' : colors[node.type] || '#738d9c';
       ctx.lineWidth = isSelected || isReachable ? 3 : 2; ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif';
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(icons[node.type] || '⚔', x, y + 0.5);
       if (isReachable || isSelected) {
-        ctx.font = '700 9px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        ctx.fillText(`💀${node.mobCount} 💎${node.stones}`, x, y + r + 9);
+        ctx.font = '700 11px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillText(`💀${node.mobCount} 💎${node.stones}`, x, y + r + 12);
       }
     }
   }
@@ -3866,12 +3868,6 @@ function renderPrep() {
 
     hubWrap.style.display = 'flex';
 
-    document.querySelectorAll('[data-prep-tab]').forEach(btn => {
-
-      btn.classList.toggle('active', btn.getAttribute('data-prep-tab') === prepTab);
-
-    });
-
     ['deck', 'route'].forEach(tk => {
 
       document.getElementById('tab-panel-' + tk).classList.toggle('active', tk === prepTab);
@@ -4139,18 +4135,15 @@ document.getElementById('btn-undo-prep').addEventListener('click', () => { Audio
 
 
 
-document.querySelectorAll('[data-prep-tab]').forEach(btn => {
-
-  btn.addEventListener('click', () => {
-
-    AudioEngine.init(); AudioEngine.playCard(1);
-
-    prepTab = btn.getAttribute('data-prep-tab');
-
-    renderPrep();
-
-  });
-
+document.getElementById('btn-to-route').addEventListener('click', () => {
+  AudioEngine.init(); AudioEngine.playCard(1);
+  prepTab = 'route';
+  renderPrep();
+});
+document.getElementById('btn-back-deck').addEventListener('click', () => {
+  AudioEngine.init(); AudioEngine.playCard(1);
+  prepTab = 'deck';
+  renderPrep();
 });
 
 
