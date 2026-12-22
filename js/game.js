@@ -94,6 +94,7 @@ function applyStaticI18N() {
       .map(([c,k]) => `<div class="legend-item"><span class="legend-dot" style="background:${c};"></span>${t.nodeTypes[k]}</div>`).join('');
 
   document.getElementById('btn-undo-battle').textContent = t.undoBtn;
+  renderPauseBtn();
   document.getElementById('btn-undo-prep').textContent = t.undoBtn;
 
 
@@ -279,8 +280,12 @@ function effectiveCardDef(card) {
   if (base.kind === 'permanent') {
     const [stat, value] = Object.entries(base.stat)[0];
     def.stat = { [stat]: stat === 'aspd' ? +(value * mult).toFixed(2) : Math.round(value * mult) };
-  } else if (base.temp.type === 'draw') {
-    def.temp = { type: 'draw', value: base.temp.value + (tier - 1) };
+  } else if (base.temp.type === 'draw' || base.temp.type === 'freeze') {
+    def.temp = { type: base.temp.type, value: base.temp.value + (tier - 1) };
+  } else if (base.temp.type === 'cleanse') {
+    def.temp = { type: 'cleanse', value: (tier - 1) * 3 };
+  } else if (base.temp.type === 'ki') {
+    def.temp = { type: 'ki', value: base.temp.value + (tier - 1) * 10 };
   } else {
     def.temp = { type: base.temp.type, value: Math.round(base.temp.value * mult) };
   }
@@ -319,10 +324,10 @@ function enemyCurveScales(stageIndex) {
 const TEMP_OFFENSE_EXP = 0.75;
 const TEMP_DEFENSE_EXP = 0.35;
 function tempCardScale(type) {
-  if (type === 'draw' || !state) return 1;
+  if (['draw','freeze','ki','cleanse','magic'].includes(type) || !state) return 1;
   const cur = enemyCurveScales(state.stageIndex || 0);
   const base = enemyCurveScales(0);
-  const offense = type === 'damage' || type === 'aoe' || type === 'back' || type === 'burn';
+  const offense = ['damage','execute','chain','aoe','back','burn','poison'].includes(type);
   const ratio = offense ? cur.hpScale / base.hpScale : cur.atkScale / base.atkScale;
   return Math.pow(ratio, offense ? TEMP_OFFENSE_EXP : TEMP_DEFENSE_EXP);
 }
@@ -389,7 +394,7 @@ function undoLast() {
 
   particles = []; floaters = []; slashArcs = []; projectiles = []; impactBursts = []; auraRings = [];
   if (state.phase === 'battle') {
-    showScreen('battle'); renderKi(); renderBattleStats(); renderHand();
+    showScreen('battle'); renderKi(); renderBattleStats(); renderHand(); renderPauseBtn();
     document.getElementById('battle-stones').textContent = state.stones;
   } else if (state.phase === 'prep') {
     showScreen('prep'); renderPrep();
@@ -504,11 +509,11 @@ function newRun(mode) {
 
     mode: selectedMode, phase: 'deck-setup', deckSetupConfirmed: false, stageIndex: 0, stones: 25, lastWon: false,
 
-    stats: { atk: 14, aspd: 1.00, def: 2, maxHp: 125, crit: 10, ls: 0 },
+    stats: { atk: 14, aspd: 1.00, def: 15, maxHp: 125, crit: 10, critDmg: 75, ls: 0, evade: 6, thorns: 0, pierce: 0, maxKi: BALANCE.maxKi, magic: 10 },
 
-    grown: { atk: 0, aspd: 0, def: 0, maxHp: 0 },
+    grown: { atk: 0, aspd: 0, def: 0, maxHp: 0, crit: 0, critDmg: 0, ls: 0, evade: 0, thorns: 0, pierce: 0, maxKi: 0, magic: 0 },
 
-    hp: 125, shield: 0, thorns: 0, critDmgBonus: 0,
+    hp: 125, shield: 0, paused: false,
 
     ki: BALANCE.startKi, maxKi: BALANCE.maxKi, kiRegen: BALANCE.kiRegen, battleTime: 0, cardsPlayedThisBattle: 0, enrageWarned: false, kiDrawsThisBattle: 0,
 
@@ -675,11 +680,21 @@ function renderBattleStats() {
 
     row('hp', 'sbar-life', st.hp, `${Math.ceil(state.hp)}/${s.maxHp}${state.shield > 0 ? ` +🛡${Math.ceil(state.shield)}` : ''}`) +
 
-    row('def', 'sbar-armor', st.def, `${s.def}`) +
+    row('def', 'sbar-armor', st.def, `${Math.ceil(state.shield)}/${s.def}`) +
 
     row('atk', 'sbar-atk', st.atk, `${s.atk}`) +
 
-    row('aspd', 'sbar-spd', st.aspd, `+${Math.round((s.aspd - 1) * 100)}%`);
+    row('aspd', 'sbar-spd', st.aspd, `${s.aspd.toFixed(2)} (+${Math.round((s.aspd - 1) * 100)}%)`) +
+    `<div class="sbar-grid">` +
+    row('crit', 'sbar-crit', st.crit, `${s.crit}%`) +
+    row('critDmg', 'sbar-crit', st.critDmg, `+${s.critDmg}%`) +
+    row('ls', 'sbar-ls', st.ls, `${s.ls}%`) +
+    row('evade', 'sbar-spd', st.evade, `${s.evade}%`) +
+    row('thorns', 'sbar-armor', st.thorns, `${s.thorns}`) +
+    row('pierce', 'sbar-atk', st.pierce, `${s.pierce}%`) +
+    row('maxKi', 'sbar-shd', st.maxKi, `${s.maxKi}`) +
+    row('magic', 'sbar-ls', st.magic, `${s.magic}`) +
+    `</div>`;
 
 
   document.getElementById('battle-relics').innerHTML = state.relics.map(r => {
@@ -721,6 +736,12 @@ function permAppliedValue(stat, value) {
 }
 function tempAppliedValue(def) {
   const rule = currentAbyssRule();
+  if (def.temp.type === 'magic') {
+    // Printed = applied: magic always strikes the weakness (1.5x), so
+    // the printed number already includes it.
+    return Math.max(1, Math.round(state.stats.magic * def.temp.value / 100 * 1.5 * (rule.tempMult || 1)));
+  }
+  if (def.temp.type === 'cleanse') return def.temp.value;
   let value = scaledTempValue(def);
   if (def.temp.type !== 'draw') value = Math.max(1, Math.round(value * (rule.tempMult || 1)));
   if (def.temp.type === 'shield') value = Math.max(1, Math.round(value * (rule.shieldMult || 1)));
@@ -735,10 +756,13 @@ function cardValueText(def) {
     const statName = stat === 'maxHp' ? t.stats.hp : t.stats[stat];
     // Base aspd is 1.00, so +0.25 is +25% (was divided by a stale 0.72
     // base and printed +35%).
-    const num = stat === 'aspd' ? `+${Math.round(value * 100)}%` : `+${value}`;
+    const pctStats = ['aspd','crit','critDmg','ls','evade','pierce'];
+    const num = stat === 'aspd' ? `+${value.toFixed(2)} (+${Math.round(value * 100)}%)`
+      : pctStats.includes(stat) ? `+${value}%` : `+${value}`;
     return `${t.cardKind.permanent} ${statName} ${num}`;
   }
   const name = t.tempNames[def.temp.type];
+  if (def.temp.type === 'cleanse') return `${t.cardKind.temporary} ${name}${def.temp.value ? ` +${def.temp.value}s` : ''}`;
   if (def.temp.type === 'draw') return `${t.cardKind.temporary} ${name} ${def.temp.value}`;
   return `${t.cardKind.temporary} ${name} ${tempAppliedValue(def)}`;
 }
@@ -834,7 +858,7 @@ function makeEnemy(ek) {
     xPos: spawnX, stopOffset, laneY: [-24, 0, 18][aliveIdx % 3], waveNo: state.waveIndex || 1,
     marchSpeed: a.kind === 'boss' ? 165 : a.behavior === 'swift' ? 300 : a.role === 'tank' ? 175 : 220, knockback: 0,
     shieldHp: a.behavior === 'shield' ? Math.round(maxHp * 0.22) : 0, attackCount: 0, regenTimer: 0, rewardClaimed: false,
-    atkTimer: Math.random() * 0.35, burn: hasRelic('ember') ? 4 : 0,
+    atkTimer: Math.random() * 0.35, burn: hasRelic('ember') ? 4 : 0, poison: 0, freezeTimer: 0,
     lunge: 0, hurt: 0, attackAnim: 0, attackT: 999, vel: 0, gaitPhase: Math.random() * Math.PI * 2, stepMark: 0, deathTimer: 0, marching: false, animTime: Math.random() * 10, bobOffset: Math.random() * Math.PI * 2, dead: false
   };
 }
@@ -890,12 +914,12 @@ function startBattle() {
 
   state.waveCleared = false;
 
-  state.shield = hasRelic('heartwood') ? 28 : 0;
-
-  state.thorns = 0; state.critDmgBonus = 0;
+  state.shield = state.stats.def + (hasRelic('heartwood') ? 28 : 0);
+  state.paused = false; renderPauseBtn();
 
   const rule = currentAbyssRule();
   state.kiRegen = BALANCE.kiRegen * (rule.kiRegenMult || 1);
+  state.maxKi = state.stats.maxKi;
   if (rule.startHpCapMult) {
     state.hp = Math.min(state.hp, Math.round(state.stats.maxHp * rule.startHpCapMult));
   }
@@ -926,7 +950,7 @@ function startBattle() {
   state.battleBossArt = bossArt;
   if (bossArt) ensureArt(bossArt.key);
 
-  state.heroPoison = 0; state.heroCurseTimer = 0;
+  state.heroPoison = 0; state.heroCurseTimer = 0; state.heroCleanseTimer = 0;
   state.heroWeakenTimer = 0; state.heroBreakTimer = 0;
 
   // Wave defense: the node is split into timed waves. Wave 1 marches in
@@ -1019,7 +1043,7 @@ function kiDrawCost() {
 // starter deck is never stranded with an empty hand and no way back.
 function kiDraw() {
 
-  if (!state || !state.battleActive || state.waveCleared) return;
+  if (!state || !state.battleActive || state.waveCleared || state.paused) return;
 
   if (state.hand.length >= currentHandSize()) return;
 
@@ -1066,7 +1090,7 @@ function renderHand() {
     const card = state.hand[i];
     if (!card) { slots.push('<div class="hand-slot-empty" aria-hidden="true"></div>'); continue; }
     const def = effectiveCardDef(card);
-    const canPlay = state.battleActive && !state.waveCleared && state.ki >= def.cost;
+    const canPlay = state.battleActive && !state.waveCleared && !state.paused && state.ki >= def.cost;
     slots.push(buildCardHTML(card, { playable: canPlay, unplayable: !canPlay, hotkey: i + 1, attr: `data-hand-idx="${i}"` }));
   }
   row.innerHTML = slots.join('');
@@ -1097,14 +1121,35 @@ function applyStatBoost(rawStatObj) {
   for (const k of Object.keys(rawStatObj)) statObj[k] = permAppliedValue(k, rawStatObj[k]);
 
   const keys = [], pos = getHeroPos(), st = T().stats;
-
-  if (statObj.atk) { state.stats.atk += statObj.atk; state.grown.atk += statObj.atk; keys.push('atk'); spawnFloater(pos.x, pos.y - 54, `${st.atk} +${statObj.atk}`, '#ffe394', 11); }
-
-  if (statObj.aspd) { state.stats.aspd = +(state.stats.aspd + statObj.aspd).toFixed(2); state.grown.aspd = +(state.grown.aspd + statObj.aspd).toFixed(2); keys.push('aspd'); spawnFloater(pos.x + 10, pos.y - 68, `${st.aspd} +${Math.round(statObj.aspd * 100)}%`, '#8ef2cb', 10.5); }
-
-  if (statObj.def) { state.stats.def += statObj.def; state.grown.def += statObj.def; keys.push('def'); spawnFloater(pos.x - 8, pos.y - 58, `${st.def} +${statObj.def}`, '#a8d1f5', 10.5); }
-
-  if (statObj.maxHp) { state.stats.maxHp += statObj.maxHp; state.grown.maxHp += statObj.maxHp; state.hp = Math.min(state.stats.maxHp, state.hp + statObj.maxHp); keys.push('hp'); spawnFloater(pos.x + 12, pos.y - 48, `${st.hp} +${statObj.maxHp}`, '#8ef2cb', 10.5); }
+  const colors = { atk:'#ffe394', aspd:'#8ef2cb', def:'#a8d1f5', maxHp:'#8ef2cb',
+    crit:'#ffd166', critDmg:'#ff8fa3', ls:'#ff6b9d', evade:'#b8c0ff',
+    thorns:'#95d5b2', pierce:'#caf0f8', maxKi:'#f5cc53', magic:'#e0aaff' };
+  const pctStats = ['crit','critDmg','ls','evade','pierce'];
+  for (const [stat, value] of Object.entries(statObj)) {
+    if (!value) continue;
+    if (stat === 'aspd') {
+      state.stats.aspd = +(state.stats.aspd + value).toFixed(2);
+      state.grown.aspd = +(state.grown.aspd + value).toFixed(2);
+    } else if (stat === 'crit' || stat === 'evade') {
+      // Complement product: actual = 1 - prod(1 - p_i). A +3% card on
+      // top of 10% gives 12.7%, never reaching 100% (no invincibility).
+      const old = state.stats[stat] || 0;
+      state.stats[stat] = +(100 * (1 - (1 - old / 100) * (1 - value / 100))).toFixed(1);
+      state.grown[stat] = (state.grown[stat] || 0) + value;
+    } else {
+      state.stats[stat] = (state.stats[stat] || 0) + value;
+      state.grown[stat] = (state.grown[stat] || 0) + value;
+      if (stat === 'maxHp') state.hp = Math.min(state.stats.maxHp, state.hp + value);
+      if (stat === 'def') state.shield += value;
+      if (stat === 'maxKi') { state.maxKi = state.stats.maxKi; renderKi(); }
+    }
+    keys.push(stat === 'maxHp' ? 'hp' : stat);
+    const label = stat === 'maxHp' ? st.hp : st[stat];
+    const num = stat === 'aspd' ? `+${value.toFixed(2)}`
+      : pctStats.includes(stat) ? `+${value}%` : `+${value}`;
+    const actual = (stat === 'crit' || stat === 'evade') ? ` → ${state.stats[stat]}%` : '';
+    spawnFloater(pos.x, pos.y - 54, `${label} ${num}${actual}`, colors[stat] || '#ffe394', 11);
+  }
 
 
 
@@ -1127,7 +1172,56 @@ function applyTemporaryCard(def) {
   const pos = getHeroPos();
   const { type } = def.temp;
   let value = tempAppliedValue(def);
-  if (type === 'damage') {
+  if (type === 'execute') {
+    // Finisher, not a second basic attack: hunts the lowest-HP enemy and
+    // hits 3x once it is at 35% HP or less.
+    const alive = getAliveEnemies();
+    const target = alive.slice().sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0];
+    if (target) {
+      const finishing = target.hp <= target.maxHp * 0.35;
+      if (finishing) {
+        const ep = getEnemyPos(target);
+        spawnFloater(ep.x, enemyHeadY(target) - 24, `⚔ ${T().tempNames.execute}!`, '#ff4757', 17, true, 'crit');
+      }
+      dealDamageToEnemy(target, value * (finishing ? 3 : 1), finishing, 0, 0, true, 'physical');
+    }
+  } else if (type === 'chain') {
+    getAliveEnemies().slice(0, 3).forEach(enemy =>
+      dealDamageToEnemy(enemy, value, false, 0, 0, true, 'lightning'));
+  } else if (type === 'freeze') {
+    getAliveEnemies().forEach(enemy => {
+      const dur = +(value * elementMult(enemy.kind, 'ice')).toFixed(1);
+      enemy.freezeTimer = Math.max(enemy.freezeTimer || 0, dur);
+      const ep = getEnemyPos(enemy);
+      spawnFloater(ep.x, enemyHeadY(enemy), `❄ ${dur}s`, '#a9d6e5', 13, true);
+    });
+  } else if (type === 'poison') {
+    getAliveEnemies().forEach(enemy => {
+      const stacks = Math.max(1, Math.round(value * elementMult(enemy.kind, 'poison')));
+      enemy.poison = (enemy.poison || 0) + stacks;
+      const ep = getEnemyPos(enemy);
+      spawnFloater(ep.x, ep.y - 48 * enemy.size, `☠ +${stacks}`, '#b6f09c', 12, true);
+    });
+  } else if (type === 'cleanse') {
+    state.heroPoison = 0; state.heroCurseTimer = 0;
+    state.heroWeakenTimer = 0; state.heroBreakTimer = 0;
+    if (value > 0) state.heroCleanseTimer = Math.max(state.heroCleanseTimer || 0, value);
+    spawnFloater(pos.x, pos.y - 84, `✦ ${T().tempNames.cleanse}`, '#8ef2cb', 15, true, 'heal');
+    renderWaveHud();
+  } else if (type === 'magic') {
+    const target = getAliveEnemies()[0];
+    if (target) {
+      const weak = enemyElements(target.kind).weak;
+      const icon = { fire:'🔥', ice:'❄', lightning:'⚡', poison:'☠', physical:'⚔' }[weak];
+      const ep = getEnemyPos(target);
+      spawnFloater(ep.x, enemyHeadY(target) - 24, `${icon} ${T().tempNames.magic}`, '#e0aaff', 15, true);
+      dealDamageToEnemy(target, value, false, 0, 0, true, null);
+    }
+  } else if (type === 'ki') {
+    state.ki = Math.min(state.maxKi, state.ki + value);
+    spawnFloater(pos.x, pos.y - 58, `키 +${value}`, '#f5cc53', 13, true);
+    renderKi();
+  } else if (type === 'damage') {
     const target = getAliveEnemies()[0];
     if (target) dealDamageToEnemy(target, value, false);
   } else if (type === 'aoe') {
@@ -1154,9 +1248,10 @@ function applyTemporaryCard(def) {
     spawnFloater(pos.x, pos.y - 58, `🂠 +${drawn}`, '#8ef2cb', 12, true);
   } else if (type === 'burn') {
     getAliveEnemies().forEach(enemy => {
-      enemy.burn += value;
+      const stacks = Math.max(1, Math.round(value * elementMult(enemy.kind, 'fire')));
+      enemy.burn += stacks;
       const ep = getEnemyPos(enemy);
-      spawnFloater(ep.x, ep.y - 48 * enemy.size, `🔥 +${value}`, '#ff944d', 12, true);
+      spawnFloater(ep.x, ep.y - 48 * enemy.size, `🔥 +${stacks}`, '#ff944d', 12, true);
     });
   }
   AudioEngine.playStatUp();
@@ -1165,7 +1260,7 @@ function applyTemporaryCard(def) {
 
 function playHandCard(idx) {
 
-  if (!state.battleActive || state.waveCleared) return;
+  if (!state.battleActive || state.waveCleared || state.paused) return;
 
   const card = state.hand[idx];
 
@@ -1202,11 +1297,18 @@ function playHandCard(idx) {
 
 }
 
-function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, isSweep = false) {
+function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, isSweep = false, element = 'physical') {
 
   if (enemy.dead) return;
 
   const ep0 = getEnemyPos(enemy);
+  const eMult = elementMult(enemy.kind, element);
+  if (eMult !== 1) {
+    amount = Math.max(1, Math.round(amount * eMult));
+    spawnFloater(ep0.x + 22, enemyHeadY(enemy) - 18,
+      eMult > 1 ? `🔥${T().weakWord}` : T().resistWord,
+      eMult > 1 ? '#ffb03a' : '#9aa5b1', 11, true);
+  }
 
   if (enemy.behavior === 'evasive' && !isSweep && Math.random() < 0.18) {
     spawnFloater(ep0.x, enemyHeadY(enemy), T().dodgeWord, '#8ef2cb', 14, true);
@@ -1220,6 +1322,7 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
     if (amount <= 0) { enemy.hurt = 0.6; return; }
   }
 
+  const dealt = Math.min(amount, enemy.hp);
   enemy.hp = Math.max(0, enemy.hp - amount);
 
   enemy.hurt = 1.0;
@@ -1260,11 +1363,6 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
 
     shakeDirX = 1; shakeDirY = -0.35;
 
-    if (state.stats.atk >= 30) {
-
-      state.ki = Math.min(state.maxKi, state.ki + 7);
-
-    }
 
     for (let i = 0; i < 7; i++) {
 
@@ -1291,9 +1389,9 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
 
   const lsRatio = extraDrain;
 
-  if (lsRatio > 0 && amount > 0 && (state.hp < state.stats.maxHp)) {
+  if (lsRatio > 0 && dealt > 0 && (state.hp < state.stats.maxHp)) {
 
-    const healAmt = Math.max(1, Math.round(amount * lsRatio));
+    const healAmt = Math.max(1, Math.round(dealt * lsRatio));
 
     healHero(healAmt);
 
@@ -1376,7 +1474,7 @@ function resolveEnemyAttack(enemy) {
 
   // Expressive Dodge/Evade chance scales naturally with Attack Speed (aspd)
 
-  const dodgeChance = Math.min(35, Math.round(6 + Math.max(0, state.stats.aspd - 1) * 14));
+  const dodgeChance = state.stats.evade; // actual %, complement-product capped by construction
 
   if (Math.random() * 100 < dodgeChance) {
 
@@ -1400,13 +1498,13 @@ function resolveEnemyAttack(enemy) {
 
     AudioEngine.playDodge();
 
-    if (state.stats.aspd >= 1.45 && !enemy.dead) {
+    if (state.stats.evade >= 25 && !enemy.dead) {
 
       const counterDmg = Math.max(1, Math.round(state.stats.atk * 0.8));
 
       spawnFloater(hpPos.x + 12, hpPos.y - 100, T().counterWord, '#ffe07d', 13, true);
 
-      dealDamageToEnemy(enemy, counterDmg, false, 0, 0, false);
+      dealDamageToEnemy(enemy, counterDmg, false, 0, state.stats.ls / 100, false);
 
       renderBattleStats(); checkBattleEnd();
 
@@ -1429,12 +1527,10 @@ function resolveEnemyAttack(enemy) {
 
   const rawEnemyAtk = Math.max(1, Math.round(effectiveAtk));
 
-  const effDef = state.stats.def * ((state.heroBreakTimer || 0) > 0 ? 0.5 : 1);
-  let rem = Math.max(Math.ceil(effectiveAtk * 0.4), Math.round(effectiveAtk - effDef));
-
-  const mitigated = Math.max(0, rawEnemyAtk - rem);
-
-  let totalBlocked = mitigated;
+  // Defense is a pre-shield, not damage reduction: the shield pool
+  // (stats.def = capacity, regenerating) absorbs first, HP takes rest.
+  let rem = rawEnemyAtk;
+  let totalBlocked = 0;
 
   if (state.shield > 0) {
 
@@ -1450,9 +1546,9 @@ function resolveEnemyAttack(enemy) {
 
   }
 
-  if (state.stats.def >= 10 && totalBlocked > 0 && !enemy.dead) {
+  if (state.stats.def >= 40 && totalBlocked > 0 && !enemy.dead) {
 
-    const refDmg = Math.max(1, Math.round(totalBlocked * 0.5));
+    const refDmg = Math.max(1, Math.round(totalBlocked * 0.25));
 
     dealDamageToEnemy(enemy, refDmg, false, 0, 0, false);
 
@@ -1488,23 +1584,23 @@ function resolveEnemyAttack(enemy) {
 
   }
 
-  if (state.thorns > 0) dealDamageToEnemy(enemy, state.thorns, false, 0, 0, false);
+  if (state.stats.thorns > 0 && !enemy.dead) dealDamageToEnemy(enemy, state.stats.thorns, false, 0, 0, false);
 
-  if (!enemy.dead && rem > 0) {
+  if (!enemy.dead && rem > 0 && (state.heroCleanseTimer || 0) <= 0) {
     if (enemy.behavior === 'venom') {
       // Poison stacks: every venom hit adds stacks, tick damage equals
       // current stacks, so leaving venom mobs alive melts the hero.
       state.heroPoison = Math.min(24, (state.heroPoison || 0) + 3);
       spawnFloater(hpPos.x + 20, hpPos.y - 104, `☠ 독 +3 (${state.heroPoison})`, '#b6f09c', 13, true);
     }
-    if (enemy.behavior === 'heavy') state.heroBreakTimer = 4;
+    if (enemy.behavior === 'heavy') { state.heroBreakTimer = 4; state.shield = Math.floor(state.shield / 2); }
     if (enemy.behavior === 'drain') {
       const drained = Math.min(enemy.maxHp - enemy.hp, Math.max(2, Math.round(rem * 0.6)));
       enemy.hp += drained;
       if (drained > 0) spawnFloater(getEnemyPos(enemy).x + 18, enemyHeadY(enemy) + 18,
         `♥ +${Math.round(drained)}`, '#5df0a0', 14, true, 'heal');
     }
-    if (enemy.behavior === 'siphon') { state.ki = Math.max(0, state.ki - 7); spawnFloater(hpPos.x + 20, hpPos.y - 104, '기 -7', '#c9a7ff', 12, true); }
+    if (enemy.behavior === 'siphon') { state.ki = Math.max(0, state.ki - 7); spawnFloater(hpPos.x + 20, hpPos.y - 104, '키 -7', '#c9a7ff', 12, true); }
     if (enemy.behavior === 'curse') { state.heroCurseTimer = 4; state.heroWeakenTimer = 4; }
   }
 
@@ -1535,7 +1631,7 @@ function checkBattleEnd() {
 
     document.getElementById('battle-stones').textContent = state.stones;
 
-    const healFrac = enc.type === 'rest' ? 0.4 : (hasRelic('moss') ? 0.2 : 0.08);
+    const healFrac = enc.type === 'rest' ? 0.2 : (hasRelic('moss') ? 0.1 : 0.03);
     state.hp = Math.min(state.stats.maxHp, state.hp + Math.round(state.stats.maxHp * healFrac));
 
 
@@ -1573,9 +1669,29 @@ function battleEnrageMult() {
   return 1 + Math.min(BALANCE.enrageCap, over * BALANCE.enragePerSec);
 }
 
+function renderPauseBtn() {
+  const btn = document.getElementById('btn-pause');
+  if (btn) btn.textContent = state && state.paused ? T().resumeBtn : T().pauseBtn;
+  const ov = document.getElementById('pause-overlay');
+  if (ov) { ov.textContent = T().pausedText; ov.style.display = state && state.paused ? 'flex' : 'none'; }
+}
+function togglePause() {
+  if (!state || state.phase !== 'battle' || !state.battleActive) return;
+  state.paused = !state.paused;
+  renderPauseBtn(); renderHand();
+}
+
 function battleLoop(ts) {
 
   if (state.phase !== 'battle') return;
+  if (state.paused) {
+    // Frozen: enemies, timers, ki regen and effects all stop; only the
+    // static scene redraws so the pause overlay sits on a live frame.
+    lastTime = ts;
+    drawBattleCanvas();
+    animFrameId = requestAnimationFrame(battleLoop);
+    return;
+  }
 
   if (document.hidden) { lastTime = ts; animFrameId = requestAnimationFrame(battleLoop); return; }
 
@@ -1602,6 +1718,8 @@ function battleLoop(ts) {
         showToast(T().enrageWarn, 2200);
       }
 
+      if ((state.heroBreakTimer || 0) <= 0 && state.shield < state.stats.def)
+        state.shield = Math.min(state.stats.def, state.shield + state.stats.def * 0.08 * dt);
       const prevFloor = Math.floor(state.ki);
 
       state.ki = Math.min(state.maxKi, state.ki + state.kiRegen * (hasRelic('lantern') ? 1.28 : 1.0) * dt);
@@ -1627,6 +1745,7 @@ function battleLoop(ts) {
       state.waveHudTimer = (state.waveHudTimer || 0) + dt;
       if (state.waveHudTimer >= 0.25) { state.waveHudTimer = 0; renderWaveHud(); }
 
+      state.heroCleanseTimer = Math.max(0, (state.heroCleanseTimer || 0) - dt);
       state.heroCurseTimer = Math.max(0, (state.heroCurseTimer || 0) - dt);
       state.heroWeakenTimer = Math.max(0, (state.heroWeakenTimer || 0) - dt);
       state.heroBreakTimer = Math.max(0, (state.heroBreakTimer || 0) - dt);
@@ -1644,12 +1763,14 @@ function battleLoop(ts) {
 
           const pierce = state.stats.atk >= 30 && state.heroAtkCount % 3 === 0;
 
-          const isCrit = Math.random() * 100 < Math.min(100, state.stats.crit + (hasRelic('feather') ? 8 : 0));
+          const critActual = hasRelic('feather') ? 100 * (1 - (1 - state.stats.crit / 100) * 0.92) : state.stats.crit;
+          const isCrit = Math.random() * 100 < critActual;
 
           const rawAtk = state.stats.atk * (currentAbyssRule().heroAtkMult || 1) *
-            ((state.heroWeakenTimer || 0) > 0 ? 0.75 : 1) * (pierce ? 1.4 : 1.0) * (isCrit ? (1.75 + state.critDmgBonus) : 1.0);
+            ((state.heroWeakenTimer || 0) > 0 ? 0.75 : 1) * (pierce ? 1.4 : 1.0) * (isCrit ? (1 + state.stats.critDmg / 100) : 1.0);
 
-          const finalDmg = Math.max(1, Math.round(rawAtk - (pierce ? 0 : target.def)));
+          const effTargetDef = pierce ? 0 : target.def * (1 - Math.min(100, state.stats.pierce) / 100);
+          const finalDmg = Math.max(1, Math.round(rawAtk - effTargetDef));
 
           startHeroAttack(() => {
             const aliveNow = getAliveEnemies();
@@ -1657,7 +1778,7 @@ function battleLoop(ts) {
             if (liveTarget) {
               // Basic attack hits one enemy only. Clearing packs is the
               // job of strategy cards (aoe/back), not the auto-attack.
-              dealDamageToEnemy(liveTarget, finalDmg, isCrit, 0, 0, pierce);
+              dealDamageToEnemy(liveTarget, finalDmg, isCrit, 0, state.stats.ls / 100, pierce);
             }
             renderBattleStats(); checkBattleEnd();
           }, { crit: isCrit });
@@ -1673,6 +1794,11 @@ function battleLoop(ts) {
 
       getAliveEnemies().forEach((e, idx) => {
 
+        if ((e.freezeTimer || 0) > 0) {
+          e.freezeTimer = Math.max(0, e.freezeTimer - dt);
+          e.marching = false; e.vel = 0;
+          return;
+        }
         const lane = idx % 3;
         e.laneY = (e.laneY || 0) + ([-24, 0, 18][lane] - (e.laneY || 0)) * Math.min(1, dt * 3);
         const dynamicOffset = (e.kind === 'boss' ? 92 : 64) + Math.floor(idx / 3) * 44 +
@@ -1736,6 +1862,14 @@ function battleLoop(ts) {
             const regen = Math.min(e.maxHp - e.hp, Math.max(2, Math.round(e.maxHp * 0.015)));
             e.hp += regen;
             spawnFloater(getEnemyPos(e).x + 18, enemyHeadY(e) + 18, `♥ +${Math.round(regen)}`, '#5df0a0', 13, true, 'heal');
+          }
+
+          if (e.poison > 0) {
+            const pd = Math.max(1, Math.round(e.poison));
+            e.hp = Math.max(0, e.hp - pd);
+            spawnFloater(getEnemyPos(e).x + 14, enemyHeadY(e), `☠-${pd}`, '#b6f09c', 13, false, 'dmg');
+            e.poison = Math.max(0, e.poison - 1);
+            if (e.hp <= 0) { e.dead = true; e.deathTimer = DEATH_DUR; if (!e.rewardClaimed) { e.rewardClaimed = true; state.stones += e.reward || 0; } AudioEngine.playEnemyDefeat(); }
           }
 
           if (e.burn > 0) {
@@ -2933,8 +3067,10 @@ function drawEnemy(ctx, e, x, y, t) {
     const nameText = e.bossNo ? T().bossName(e.bossNo) : (T().enemies[e.kind] || e.kind);
     // Wave stacks pile names on one spot: when crowded, keep only
     // elite/boss names (HP bars stay) so the stack stays readable.
+    const weakIcon = { fire: '🔥', ice: '❄', lightning: '⚡', poison: '☠', physical: '⚔' }[enemyElements(e.kind).weak] || '';
     if (getAliveEnemies().length <= 4 || e.role !== 'normal')
-      ctx.fillText(e.role === 'elite' ? `★${T().tags.elite} ${nameText}` : nameText, x, barY - 6);
+      ctx.fillText((e.role === 'elite' ? `★${T().tags.elite} ` : '') + nameText + ' ' + weakIcon, x, barY - 6);
+    else ctx.fillText(weakIcon, x, barY - 6);
 
     return;
 
@@ -3612,9 +3748,17 @@ function renderPrep() {
 
     `<span class="sum-chip">${st.atk} <strong>${s.atk}</strong></span>` +
 
-    `<span class="sum-chip">${st.aspd} <strong>+${Math.round((s.aspd - 1) * 100)}%</strong></span>` +
+    `<span class="sum-chip">${st.aspd} <strong>${s.aspd.toFixed(2)} (+${Math.round((s.aspd - 1) * 100)}%)</strong></span>` +
 
-    `<span class="sum-chip">${st.def} <strong>${s.def}</strong></span>` ;
+    `<span class="sum-chip">${st.def} <strong>${s.def}</strong></span>` +
+    `<span class="sum-chip">${st.crit} <strong>${s.crit}%</strong></span>` +
+    `<span class="sum-chip">${st.critDmg} <strong>+${s.critDmg}%</strong></span>` +
+    `<span class="sum-chip">${st.ls} <strong>${s.ls}%</strong></span>` +
+    `<span class="sum-chip">${st.evade} <strong>${s.evade}%</strong></span>` +
+    `<span class="sum-chip">${st.thorns} <strong>${s.thorns}</strong></span>` +
+    `<span class="sum-chip">${st.pierce} <strong>${s.pierce}%</strong></span>` +
+    `<span class="sum-chip">${st.maxKi} <strong>${s.maxKi}</strong></span>` +
+    `<span class="sum-chip">${st.magic} <strong>${s.magic}</strong></span>`;
 
 
 
@@ -3635,7 +3779,7 @@ function renderPrep() {
 
       `<span class="syn-badge ${s.def >= 10 ? 'on' : ''}">${s.def >= 10 ? '✦ ' : ''}${sy.def}</span>` +
 
-      `<span class="syn-badge ${s.aspd >= 1.45 ? 'on' : ''}">${s.aspd >= 1.45 ? '✦ ' : ''}${sy.aspd}</span>`;
+      `<span class="syn-badge ${s.evade >= 25 ? 'on' : ''}">${s.evade >= 25 ? '✦ ' : ''}${sy.aspd}</span>`;
 
 
   }
@@ -4139,6 +4283,7 @@ document.getElementById('btn-speed').addEventListener('click', () => {
 });
 
 document.getElementById('btn-ki-draw').addEventListener('click', () => { AudioEngine.init(); kiDraw(); });
+document.getElementById('btn-pause').addEventListener('click', () => { AudioEngine.init(); togglePause(); });
 document.getElementById('btn-undo-battle').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
 document.getElementById('btn-undo-prep').addEventListener('click', () => { AudioEngine.init(); undoLast(); });
 
@@ -4196,7 +4341,7 @@ document.getElementById('btn-shop-heal').addEventListener('click', () => {
   pushUndo();
   state.stones -= 20; state.healUsed = true;
 
-  state.hp = Math.min(state.stats.maxHp, state.hp + Math.round(state.stats.maxHp * 0.35));
+  state.hp = Math.min(state.stats.maxHp, state.hp + Math.round(state.stats.maxHp * 0.2));
 
   AudioEngine.playStatUp(); showToast(T().toastHeal); renderPrep();
 

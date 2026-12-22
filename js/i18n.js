@@ -34,11 +34,11 @@ const I18N = {
     abyssWinSub: '심연 20노드를 모두 돌파했습니다.',
     toTitleBtn: '모드 선택으로',
     abyssRules: {
-      kiSlow: '기 회복 -15%', tempWeak: '일시 카드 효과 -30%',
+      kiSlow: '키 회복 -15%', tempWeak: '일시 카드 효과 -30%',
       growthWeak: '영구 상승 -30%', hpCap: '전투 시작 체력 최대 85%',
-      drawPricey: '카드 뽑기 기 2배', enrageFast: '적 분노 6초부터',
+      drawPricey: '카드 뽑기 키 2배', enrageFast: '적 분노 6초부터',
       handSmall: '손패 5장', shieldWeak: '보호막 효과 -50%',
-      atkWeak: '기본 공격 -15%', abyssCore: '기 회복·영구 상승 -25%'
+      atkWeak: '기본 공격 -15%', abyssCore: '키 회복·영구 상승 -25%'
     },
 
     prologueLbl: '서장 · 뿌리숲의 밤',
@@ -49,7 +49,7 @@ const I18N = {
 
     prologueSkip: '건너뛰기',
 
-    ki: '기',
+    ki: '키',
 
     deck: '덱',
 
@@ -62,9 +62,12 @@ const I18N = {
     deckSetupKicker: '전투 시작 전 · 초기 덱 설정',
 
     deckSetupTitle: '랜덤 초기 덱', deckRandom: '랜덤 덱',
-    deckPackInfo: '랜덤 초기팩 6~8장 · 대부분 기본 카드 · 공격·방어 최소 1장씩 · 손패 6장 · 보충은 기 10 소모',
-    drawBtn: c => `기 ${c} 소모 카드 뽑기`, drawBtnFull: '손패 가득 참',
-    tempNames: { damage: '피해', heal: '회복', burn: '화상', shield: '보호막', draw: '뽑기', aoe: '전체 피해', back: '후열 피해' },
+    deckPackInfo: '랜덤 초기팩 6~8장 · 대부분 기본 카드 · 공격·방어 최소 1장씩 · 손패 6장 · 보충은 키 10 소모',
+    drawBtn: c => `키 ${c} 소모 카드 뽑기`, drawBtnFull: '손패 가득 참',
+    tempNames: { damage: '피해', execute: '처형', chain: '연쇄', freeze: '빙결', poison: '독', cleanse: '해독', magic: '마법', ki: '키 충전', heal: '회복', burn: '화상', shield: '보호막', draw: '뽑기', aoe: '전체 피해', back: '후열 피해' },
+    pauseBtn: '⏸ 일시정지', resumeBtn: '▶ 계속', pausedText: '일시정지 중',
+    elements: { physical: '물리', fire: '화염', ice: '냉기', lightning: '번개', poison: '독' },
+    weakWord: '약점!', resistWord: '저항',
 
     deckSetupSub: '6~8장이 랜덤으로 주어집니다. 고급 카드는 초반에 거의 안 나오고 뒤로 갈수록 나옵니다.',
 
@@ -83,7 +86,7 @@ const I18N = {
 
 
 
-    stats: { hp: '체력', def: '방어', atk: '공격', aspd: '속도', shd: '보호막' },
+    stats: { hp: '체력', def: '보호막', atk: '공격', aspd: '속도', shd: '보호막', crit: '치명', critDmg: '치피', ls: '흡혈', evade: '회피', thorns: '가시', pierce: '관통', maxKi: '최대키', magic: '마력' },
 
     tags: { elite: '정예', boss: '보스', battle: '전투', event: '이벤트', current: '현재 위치' },
 
@@ -103,7 +106,7 @@ const I18N = {
 
     rerollBtn: '🔄 새로고침 (💎15)',
 
-    healBtn: '💚 회복 +35% (💎20)',
+    healBtn: '💚 회복 +20% (💎20)',
 
     healedBtn: '💚 회복 완료',
 
@@ -167,11 +170,11 @@ const I18N = {
 
     toastPurge: (n) => `🗑 ${n} ★ 카드를 제거했습니다`,
 
-    synLabels: { atk: '공격 30: 3타 관통·치명 시 기+0.7', maxHp: '체력 220: 초과 회복→보호막', def: '방어 10: 50% 반사', aspd: '속도 +100%: 회피 반격' },
+    synLabels: { atk: '공격 30: 3타째 관통 강타', maxHp: '체력 220: 초과 회복→보호막', def: '보호막 40: 흡수 25% 반사', aspd: '회피 25%: 회피 시 반격' },
 
     scenarioStage: (phase, n, total, name, type) => `페이즈 ${phase} · ${n}/${total} · ${name} · ${type}`,
     nodeTypes: { normal: '⚔ 전투', elite: '★ 정예', event: '? 이벤트', rest: '🏮 휴식', shop: '💎 보물', boss: '♛ 보스' },
-    combos: { swarm: '신속 무리', shieldwall: '보호막 벽+저주', venom: '독 누적', curse: '저주+기 흡수', regenThorns: '재생+가시', burst: '회피+폭발', drain: '흡혈+기 흡수', heavy: '중갑 강타' },
+    combos: { swarm: '신속 무리', shieldwall: '보호막 벽+저주', venom: '독 누적', curse: '저주+키 흡수', regenThorns: '재생+가시', burst: '회피+폭발', drain: '흡혈+키 흡수', heavy: '중갑 강타' },
     nodeEliteBonus: '유물 선택', nodeRestBonus: '승리 시 체력 40% 회복',
     routeTitle: { std: '⚔ 표준 진행', elite: '★ 정예 도전', shrine: '🏮 제단 휴식' },
 
@@ -212,7 +215,7 @@ const I18N = {
 
     endMeta: (d, r) => `최종 덱: ${d}장 · 보유 유물: ${r}개`,
 
-    endGrown: { atk: '누적 공격력', aspd: '누적 속도', def: '누적 방어력', maxHp: '누적 최대체력', crit: '누적 치명타', ls: '누적 흡혈' },
+    endGrown: { atk: '누적 공격력', aspd: '누적 속도', def: '누적 보호막', maxHp: '누적 최대체력', crit: '누적 치명타', ls: '누적 흡혈' },
 
     restartBtn: '다시 도전',
 
@@ -246,29 +249,43 @@ const I18N = {
 
       gale: { name: '질풍', desc: '공격 속도 증가' },
 
-      iron: { name: '철갑', desc: '받는 피해 감소' },
+      iron: { name: '철갑', desc: '보호막 최대치 증가 · 재생' },
 
       vital: { name: '생명력', desc: '최대 체력 증가' },
 
-      keen: { name: '예리함', desc: '적 하나 즉시 공격' },
+      focus: { name: '응시', desc: '치명 확률 + (여사건 곱셈, 실제 표시)' },
+      fang: { name: '송곳니', desc: '치명타 피해 증가' },
+      leech: { name: '흡혈', desc: '평타 피해만큼 체력 흡수' },
+      shade: { name: '그림자', desc: '회피 확률 + (여사건 곱셈, 실제 표시)' },
+      briar: { name: '가시덩굴', desc: '맞으면 공격한 적에게 반사' },
+      lance: { name: '관통창', desc: '평타가 적 방어 무시 (최대 100%)' },
+      spring: { name: '샘물', desc: '최대 키 증가' },
+      keen: { name: '처형', desc: '⚔물리 · 체력 가장 낮은 적 · 35% 이하면 3배' },
 
       drain: { name: '혼력', desc: '체력 즉시 회복' },
 
-      flame: { name: '화염', desc: '적에게 화상 피해' },
+      flame: { name: '화염', desc: '🔥화염 · 모든 적 화상 (약점 1.5배)' },
+      venom: { name: '독침', desc: '☠독 · 모든 적 중독, 매초 감소 (약점 1.5배)' },
 
       aegis: { name: '수호', desc: '피해 막는 막' },
 
-      sweep: { name: '회전베기', desc: '화면의 모든 적 공격' },
+      sweep: { name: '회전베기', desc: '⚔물리 · 화면의 모든 적 공격' },
 
-      snipe: { name: '후열 저격', desc: '가장 뒤 적(원거리 우선) 공격' },
+      snipe: { name: '후열 저격', desc: '⚔물리 · 가장 뒤 적(원거리 우선) 공격' },
 
+      chain: { name: '연쇄 번개', desc: '⚡번개 · 적 3명에게 튄다 (약점 1.5배)' },
+      frost: { name: '서리', desc: '❄냉기 · 모든 적 정지 (초, 약점 1.5배)' },
+      kiburst: { name: '키순환', desc: '키를 즉시 충전한다' },
+      cleanse: { name: '해독', desc: '독·디버프 전부 해제 (합성 시 면역)' },
+      magic: { name: '원소 마법', desc: '마력의 100% · 약점 속성으로 공격' },
+      manastone: { name: '마력석', desc: '마력 증가 (마법 피해)' },
       draw: { name: '뽑기', desc: '덱에서 2장 뽑는다' }
 
     },
 
     relics: {
 
-      lantern:   { name: '옥빛 등불', desc: '전투 중 기(Ki) 회복 속도 +28%' },
+      lantern:   { name: '옥빛 등불', desc: '전투 중 키 회복 속도 +28%' },
 
       heartwood: { name: '고목의 심장', desc: '전투 시작 시 보호막 +28 획득' },
 
@@ -276,7 +293,7 @@ const I18N = {
 
       souljar:   { name: '혼불 항아리', desc: '회복 카드 회복량 +50%' },
 
-      windbell:  { name: '바람의 방울', desc: '전투마다 첫 기 뽑기 무료' },
+      windbell:  { name: '바람의 방울', desc: '전투마다 첫 키 뽑기 무료' },
 
       dagger:    { name: '피의 비수', desc: '치명타 시 체력 +3 회복' },
 
@@ -400,7 +417,10 @@ const I18N = {
     deckSetupTitle: 'Random starter deck', deckRandom: 'Random deck',
     deckPackInfo: 'Random starter pack 6-8 cards · permanent/temporary · at least 1 attack & 1 defense · hand of 6 · refill costs 10 Ki',
     drawBtn: c => `Draw · ${c} Ki`, drawBtnFull: 'Hand full',
-    tempNames: { damage: 'Damage', heal: 'Heal', burn: 'Burn', shield: 'Shield', draw: 'Draw', aoe: 'All-enemy damage', back: 'Back-row damage' },
+    tempNames: { damage: 'Damage', execute: 'Execute', chain: 'Chain', freeze: 'Freeze', poison: 'Poison', cleanse: 'Cleanse', magic: 'Magic', ki: 'Ki charge', heal: 'Heal', burn: 'Burn', shield: 'Shield', draw: 'Draw', aoe: 'All-enemy damage', back: 'Back-row damage' },
+    pauseBtn: '⏸ Pause', resumeBtn: '▶ Resume', pausedText: 'Paused',
+    elements: { physical: 'Physical', fire: 'Fire', ice: 'Ice', lightning: 'Lightning', poison: 'Poison' },
+    weakWord: 'Weak!', resistWord: 'Resist',
 
     deckSetupSub: 'Random 6-8 cards, mostly basic. Advanced cards appear later.',
 
@@ -419,7 +439,7 @@ const I18N = {
 
 
 
-    stats: { hp: 'HP', def: 'DEF', atk: 'ATK', aspd: 'Speed', shd: 'SHD' },
+    stats: { hp: 'HP', def: 'Shield', atk: 'ATK', aspd: 'Speed', shd: 'SHD', crit: 'CRIT', critDmg: 'CRIT DMG', ls: 'Lifesteal', evade: 'Evade', thorns: 'Thorns', pierce: 'Pierce', maxKi: 'Max Ki', magic: 'Magic' },
 
     tags: { elite: 'Elite', boss: 'Boss', battle: 'Battle', event: 'Event', current: 'Current' },
 
@@ -439,7 +459,7 @@ const I18N = {
 
     rerollBtn: '🔄 Reroll (💎15)',
 
-    healBtn: '💚 Heal +35% (💎20)',
+    healBtn: '💚 Heal +20% (💎20)',
 
     healedBtn: '💚 Healed',
 
@@ -503,7 +523,7 @@ const I18N = {
 
     toastPurge: (n) => `🗑 Purged ${n} ★`,
 
-    synLabels: { atk: 'ATK 30: Pierce + crit Ki', maxHp: 'HP 220: Overheal→Shield', def: 'DEF 10: 50% Reflect', aspd: 'Speed +100%: Dodge Counter' },
+    synLabels: { atk: 'ATK 30: 3rd hit pierces', maxHp: 'HP 220: Overheal→Shield', def: 'Shield 40: reflect 25% absorbed', aspd: 'Evade 25%: dodge counter' },
 
     scenarioStage: (phase, n, total, name, type) => `Phase ${phase} · ${n}/${total} · ${name} · ${type}`,
     nodeTypes: { normal: '⚔ Battle', elite: '★ Elite', event: '? Event', rest: '🏮 Rest', shop: '💎 Treasure', boss: '♛ Boss' },
@@ -582,15 +602,23 @@ const I18N = {
 
       gale: { name: 'Gale Step', desc: 'Attack faster' },
 
-      iron: { name: 'Ironbark', desc: 'Take less dmg' },
+      iron: { name: 'Ironbark', desc: 'Raise shield capacity · regen' },
 
       vital: { name: 'Vitality', desc: 'Raise max HP' },
 
-      keen: { name: 'Keen Eye', desc: 'Hit one enemy' },
+      focus: { name: 'Focus', desc: 'Raise crit chance' },
+      fang: { name: 'Fang', desc: 'Raise crit damage' },
+      leech: { name: 'Leech', desc: 'Basic attacks drain HP' },
+      shade: { name: 'Shade', desc: 'Raise evade chance' },
+      briar: { name: 'Briar', desc: 'Reflect damage when hit' },
+      lance: { name: 'Piercing Lance', desc: 'Basic attacks ignore DEF' },
+      spring: { name: 'Spring', desc: 'Raise max Ki' },
+      keen: { name: 'Execute', desc: '⚔Physical · lowest-HP enemy · 3x at 35% or less' },
 
       drain: { name: 'Soul Vigor', desc: 'Heal HP now' },
 
-      flame: { name: 'Lantern Fire', desc: 'Burn enemies' },
+      flame: { name: 'Lantern Fire', desc: '🔥Fire · burn all (weak 1.5x)' },
+      venom: { name: 'Venom', desc: '☠Poison · poison all, decays (weak 1.5x)' },
 
       aegis: { name: 'Root Aegis', desc: 'Gain shield' },
 
@@ -598,6 +626,12 @@ const I18N = {
 
       snipe: { name: 'Back-row Snipe', desc: 'Hit the rearmost enemy (ranged first)' },
 
+      chain: { name: 'Chain Lightning', desc: '⚡Lightning · jumps to 3 enemies (weak 1.5x)' },
+      frost: { name: 'Frost', desc: '❄Ice · freeze all (seconds, weak 1.5x)' },
+      kiburst: { name: 'Ki Surge', desc: 'Charge Ki at once' },
+      cleanse: { name: 'Cleanse', desc: 'Remove poison & debuffs (merge: immunity)' },
+      magic: { name: 'Elemental Magic', desc: '150% of Magic · hits weakness' },
+      manastone: { name: 'Manastone', desc: 'Raise Magic (magic damage)' },
       draw: { name: 'Draw', desc: 'Draw 2 cards' }
 
     },
@@ -736,7 +770,10 @@ const I18N = {
     deckSetupTitle: '随机初始卡组', deckRandom: '随机卡组',
     deckPackInfo: '随机初始包6~8张 · 永久/临时卡 · 攻击·防御各至少1张 · 手牌6张',
     drawBtn: c => `气 ${c} 抽牌`, drawBtnFull: '手牌已满',
-    tempNames: { damage: '伤害', heal: '回复', burn: '灼烧', shield: '护盾', draw: '抽牌', aoe: '全体伤害', back: '后排伤害' },
+    tempNames: { damage: '伤害', execute: '处决', chain: '连锁', freeze: '冰冻', poison: '毒', cleanse: '解毒', magic: '魔法', ki: '充气', heal: '回复', burn: '灼烧', shield: '护盾', draw: '抽牌', aoe: '全体伤害', back: '后排伤害' },
+    pauseBtn: '⏸ 暂停', resumeBtn: '▶ 继续', pausedText: '已暂停',
+    elements: { physical: '物理', fire: '火焰', ice: '冰冻', lightning: '闪电', poison: '毒' },
+    weakWord: '弱点!', resistWord: '抵抗',
 
     deckSetupSub: '随机6~8张，多为基础卡。高级卡后期才会出现。',
 
@@ -755,7 +792,7 @@ const I18N = {
 
 
 
-    stats: { hp: '生命', def: '防御', atk: '攻击', aspd: '速度', shd: '护盾' },
+    stats: { hp: '生命', def: '护盾', atk: '攻击', aspd: '速度', shd: '护盾', crit: '暴击', critDmg: '暴伤', ls: '吸血', evade: '闪避', thorns: '荆棘', pierce: '穿甲', maxKi: '最大气', magic: '魔力' },
 
     tags: { elite: '精英', boss: '首领', battle: '战斗', event: '事件', current: '当前位置' },
 
@@ -775,7 +812,7 @@ const I18N = {
 
     rerollBtn: '🔄 刷新 (💎15)',
 
-    healBtn: '💚 回复 +35% (💎20)',
+    healBtn: '💚 回复 +20% (💎20)',
 
     healedBtn: '💚 已回复',
 
@@ -839,7 +876,7 @@ const I18N = {
 
     toastPurge: (n) => `🗑 已移除 ${n} ★`,
 
-    synLabels: { atk: '攻击 30: 穿甲·暴击回气', maxHp: '生命 220: 溢出转护盾', def: '防御 10: 反弹50%', aspd: '速度 +100%: 闪避反击' },
+    synLabels: { atk: '攻击 30: 第3击穿甲', maxHp: '生命 220: 溢出转护盾', def: '护盾 40: 反弹吸收的25%', aspd: '闪避25%: 闪避反击' },
 
     scenarioStage: (phase, n, total, name, type) => `阶段 ${phase} · ${n}/${total} · ${name} · ${type}`,
     nodeTypes: { normal: '⚔ 战斗', elite: '★ 精英', event: '? 事件', rest: '🏮 休整', shop: '💎 宝藏', boss: '♛ 首领' },
@@ -918,15 +955,23 @@ const I18N = {
 
       gale: { name: '疾风', desc: '攻击更快' },
 
-      iron: { name: '铁甲', desc: '受到的伤害减少' },
+      iron: { name: '铁甲', desc: '提高护盾上限 · 回复' },
 
       vital: { name: '生机', desc: '生命上限提升' },
 
-      keen: { name: '锐意', desc: '立即攻击一名敌人' },
+      focus: { name: '凝视', desc: '提高暴击率' },
+      fang: { name: '獠牙', desc: '提高暴击伤害' },
+      leech: { name: '吸血', desc: '普攻吸取生命' },
+      shade: { name: '影步', desc: '提高闪避率' },
+      briar: { name: '荆棘藤', desc: '受击时反弹伤害' },
+      lance: { name: '穿甲枪', desc: '普攻无视防御' },
+      spring: { name: '泉水', desc: '提高最大气' },
+      keen: { name: '处决', desc: '生命最低的敌人 · 35%以下3倍' },
 
       drain: { name: '魂力', desc: '立即回复生命' },
 
-      flame: { name: '灯焰', desc: '对敌人造成灼烧' },
+      flame: { name: '灯焰', desc: '🔥火焰 · 灼烧全体（弱点1.5倍）' },
+      venom: { name: '毒针', desc: '☠毒 · 中毒全体，逐秒衰减（弱点1.5倍）' },
 
       aegis: { name: '根护', desc: '获得抵挡伤害的护盾' },
 
@@ -934,6 +979,12 @@ const I18N = {
 
       snipe: { name: '后排狙击', desc: '攻击最靠后的敌人（优先远程）' },
 
+      chain: { name: '连锁闪电', desc: '闪电跳向3名敌人' },
+      frost: { name: '寒霜', desc: '冻结所有敌人（秒）' },
+      kiburst: { name: '气循环', desc: '立即充气' },
+      cleanse: { name: '解毒', desc: '解除毒与减益（合成时免疫）' },
+      magic: { name: '元素魔法', desc: '魔力的150% · 弱点属性攻击' },
+      manastone: { name: '魔力石', desc: '提高魔力（魔法伤害）' },
       draw: { name: '抽牌', desc: '从牌组抽2张' }
 
     },

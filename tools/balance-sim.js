@@ -36,10 +36,10 @@ const fs = require('fs'), vm = require('vm'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8');
 const ctx = { console, Math };
 vm.createContext(ctx);
-vm.runInContext(src + ';this.__x={CARD_DEFS,HAND_SIZE,buildRandomStarterDeckIds,pickCardRewardIds,ENEMY_ARCHETYPES,buildEncounterQueue,buildEncounterWaves,waveIntervalFor,generateRunMap,encounterFromNode,tierForLayer,BALANCE,CARD_TIER_MULT,RELIC_DEFS};', ctx);
+vm.runInContext(src + ';this.__x={CARD_DEFS,HAND_SIZE,buildRandomStarterDeckIds,pickCardRewardIds,ENEMY_ARCHETYPES,buildEncounterQueue,buildEncounterWaves,waveIntervalFor,generateRunMap,encounterFromNode,tierForLayer,BALANCE,CARD_TIER_MULT,RELIC_DEFS,elementMult,enemyElements};', ctx);
 const X = ctx.__x;
 const B = { ...X.BALANCE };
-for (const [env, key] of [['KI_REGEN','kiRegen'],['START_KI','startKi'],['HP_SCALE','enemyHpScale'],['ATK_SCALE','enemyAtkScale'],['ENEMY_ATK_MULT','enemyAtkMult'],['INTENSITY','intensityPerSpawn'],['GROWTH_FULL','growthFullCards'],['GROWTH_LATE','growthLateMult'],['KI_DRAW','kiDrawCost']])
+for (const [env, key] of [['KI_REGEN','maxKi'],['START_KI','startKi'],['HP_SCALE','enemyHpScale'],['ATK_SCALE','enemyAtkScale'],['ENEMY_ATK_MULT','enemyAtkMult'],['INTENSITY','intensityPerSpawn'],['GROWTH_FULL','growthFullCards'],['GROWTH_LATE','growthLateMult'],['KI_DRAW','kiDrawCost']])
   if (process.env[env] !== undefined) B[key] = parseFloat(process.env[env]);
 if (process.env.BJSON) Object.assign(B, JSON.parse(process.env.BJSON));
 const BOT = process.env.BOT || 'greedy';
@@ -73,7 +73,9 @@ function effDef(card) {
   if (base.kind === 'permanent') {
     const [stat, value] = Object.entries(base.stat)[0];
     def.stat = { [stat]: stat === 'aspd' ? +(value * mult).toFixed(2) : Math.round(value * mult) };
-  } else if (base.temp.type === 'draw') def.temp = { type: 'draw', value: base.temp.value + tier - 1 };
+  } else if (base.temp.type === 'draw' || base.temp.type === 'freeze') def.temp = { type: base.temp.type, value: base.temp.value + tier - 1 };
+  else if (base.temp.type === 'cleanse') def.temp = { type: 'cleanse', value: (tier - 1) * 3 };
+  else if (base.temp.type === 'ki') def.temp = { type: 'ki', value: base.temp.value + (tier - 1) * 10 };
   else def.temp = { type: base.temp.type, value: Math.round(base.temp.value * mult) };
   return def;
 }
@@ -131,7 +133,7 @@ function battle(st, node) {
         critChance: (B.enemyCritChance[a.role] || B.enemyCritChance.normal) + (a.behavior === 'swift' ? 0.05 : 0),
         reward: Math.max(1, Math.round((a.reward || 3) / 3)),
         shieldHp: a.behavior === 'shield' ? Math.round(maxHp * 0.22) : 0,
-        atkTimer: Math.random() * 0.35, attackT: 999, burn: hasRelic(st, 'ember') ? 4 : 0,
+        atkTimer: Math.random() * 0.35, attackT: 999, burn: hasRelic(st, 'ember') ? 4 : 0, poison: 0, freezeTimer: 0,
         attackCount: 0, dead: false, rewardClaimed: false,
         xPos: BW + 46 + (aliveIdx % 3) * 26, vel: 0,
         marchSpeed: a.kind === 'boss' ? 165 : a.behavior === 'swift' ? 300 : a.role === 'tank' ? 175 : 220 });
@@ -145,8 +147,8 @@ function battle(st, node) {
     hand.push(draw.pop()); } };
   drawCards(X.HAND_SIZE);
   let kiDraws = 0;
-  st.ki = B.startKi; st.shield = hasRelic(st, 'heartwood') ? 28 : 0;
-  st.permanentPlayed = 0; st.curseT = 0; st.weakenT = 0; st.breakT = 0; st.poison = 0;
+  st.ki = B.startKi; st.shield = st.stats.def + (hasRelic(st, 'heartwood') ? 28 : 0);
+  st.permanentPlayed = 0; st.curseT = 0; st.weakenT = 0; st.breakT = 0; st.poison = 0; st.cleanseT = 0;
   let t = 0, heroTimer = 0, dmgTaken = 0, cardsPlayed = 0, tickTimer = 0;
   const pending = []; // {delay, fn} delayed hits, cancelled if attacker dies
   const scheduleHit = (delay, fn) => pending.push({ delay, fn });
@@ -162,13 +164,16 @@ function battle(st, node) {
   const hitEnemy = (e, amount, opts = {}) => {
     if (!e || e.dead) return;
     if (e.behavior === 'evasive' && !opts.isSweep && Math.random() < 0.18) return;
+    amount = Math.max(1, Math.round(amount * X.elementMult(e.kind, opts.element || 'physical')));
     if (e.shieldHp > 0) {
       const ab = Math.min(e.shieldHp, amount); e.shieldHp -= ab; amount -= ab;
       if (amount <= 0) return;
     }
+    const dealt = Math.min(amount, e.hp);
     e.hp = Math.max(0, e.hp - amount);
+    if (opts.ls > 0 && dealt > 0 && st.hp < st.stats.maxHp)
+      st.hp = Math.min(st.stats.maxHp, st.hp + Math.max(1, Math.round(dealt * opts.ls)));
     if (opts.isCrit) {
-      if (st.stats.atk >= 30) st.ki = Math.min(B.maxKi, st.ki + 7);
       if (hasRelic(st, 'dagger') && st.hp < st.stats.maxHp)
         st.hp = Math.min(st.stats.maxHp, st.hp + 3);
     }
@@ -179,8 +184,8 @@ function battle(st, node) {
     let def = effDef(card);
     // Mirror game.js tempCardScale: offense follows enemy HP curve^0.75,
     // heal/shield enemy ATK curve^0.35, normalized to layer 0 (draw flat).
-    if (def.kind === 'temporary' && def.temp.type !== 'draw') {
-      const offense = ['damage', 'aoe', 'back', 'burn'].includes(def.temp.type);
+    if (def.kind === 'temporary' && !['draw','freeze','ki','cleanse','magic'].includes(def.temp.type)) {
+      const offense = ['damage','execute','chain','aoe','back','burn','poison'].includes(def.temp.type);
       const ratio = offense ? hpScale / B.earlyHpMult : atkScale / B.earlyAtkMult;
       const mult = Math.pow(ratio, offense ? 0.75 : 0.35);
       def = { ...def, temp: { type: def.temp.type, value: Math.max(1, Math.round(def.temp.value * mult)) } };
@@ -194,10 +199,24 @@ function battle(st, node) {
         const v = k === 'aspd' ? +(def.stat[k] * mult).toFixed(2)
           : Math.max(mult < 1 ? 1 : 0, Math.round(def.stat[k] * mult));
         if (k === 'maxHp') { st.stats.maxHp += v; st.hp = Math.min(st.stats.maxHp, st.hp + v); }
+        else if (k === 'def') { st.stats.def += v; st.shield += v; }
         else if (k === 'aspd') st.stats.aspd = +(st.stats.aspd + v).toFixed(2);
-        else st.stats[k] += v;
+        else if (k === 'crit' || k === 'evade')
+          st.stats[k] = +(100 * (1 - (1 - st.stats[k] / 100) * (1 - v / 100))).toFixed(1);
+        else { st.stats[k] += v; if (k === 'maxKi') st.maxKi = st.stats.maxKi; }
       }
-    } else if (def.temp.type === 'damage') hitEnemy(alive()[0], def.temp.value);
+    } else if (def.temp.type === 'execute') {
+      const al = alive();
+      const target = al.slice().sort((a,b)=>(a.hp/a.maxHp)-(b.hp/b.maxHp))[0];
+      if (target) hitEnemy(target, def.temp.value * (target.hp <= target.maxHp*0.35 ? 3 : 1), { isSweep: true, element: 'physical' });
+    }
+    else if (def.temp.type === 'chain') alive().slice(0,3).forEach(e => hitEnemy(e, def.temp.value, { isSweep: true, element: 'lightning' }));
+    else if (def.temp.type === 'freeze') alive().forEach(e => { e.freezeTimer = Math.max(e.freezeTimer||0, def.temp.value * X.elementMult(e.kind,'ice')); });
+    else if (def.temp.type === 'poison') alive().forEach(e => { e.poison = (e.poison||0) + Math.max(1, Math.round(def.temp.value * X.elementMult(e.kind,'poison'))); });
+    else if (def.temp.type === 'ki') st.ki = Math.min(st.maxKi, st.ki + def.temp.value);
+    else if (def.temp.type === 'cleanse') { st.poison = 0; st.curseT = 0; st.weakenT = 0; st.breakT = 0; st.cleanseT = Math.max(st.cleanseT||0, def.temp.value); }
+    else if (def.temp.type === 'magic') { const tg = alive()[0]; if (tg) hitEnemy(tg, Math.max(1, Math.round(st.stats.magic * def.temp.value / 100)), { isSweep: true, element: X.enemyElements(tg.kind).weak }); }
+    else if (def.temp.type === 'damage') hitEnemy(alive()[0], def.temp.value);
     else if (def.temp.type === 'aoe') alive().forEach(e => hitEnemy(e, def.temp.value, { isSweep: true }));
     else if (def.temp.type === 'back') {
       const al = alive();
@@ -210,15 +229,15 @@ function battle(st, node) {
       st.hp = Math.min(st.stats.maxHp, st.hp + v);
     }
     else if (def.temp.type === 'shield') st.shield += def.temp.value;
-    else if (def.temp.type === 'burn') alive().forEach(e => { e.burn += def.temp.value; });
+    else if (def.temp.type === 'burn') alive().forEach(e => { e.burn += Math.max(1, Math.round(def.temp.value * X.elementMult(e.kind,'fire'))); });
     else if (def.temp.type === 'draw') drawCards(def.temp.value);
   };
   // Mirrors resolveEnemyAttack (called after the hit delay).
   const resolveEnemyAttack = e => {
     if (e.dead || st.hp <= 0) return;
-    const dodge = Math.min(35, Math.round(6 + Math.max(0, st.stats.aspd - 1) * 14));
+    const dodge = st.stats.evade;
     if (Math.random() * 100 < dodge) {
-      if (st.stats.aspd >= 1.45) hitEnemy(e, Math.max(1, Math.round(st.stats.atk * 0.8)));
+      if (st.stats.evade >= 25) hitEnemy(e, Math.max(1, Math.round(st.stats.atk * 0.8)), { ls: st.stats.ls/100 });
       return;
     }
     e.attackCount++;
@@ -228,20 +247,20 @@ function battle(st, node) {
     if (t > B.enrageStartSec) mult *= 1 + Math.min(B.enrageCap, (t - B.enrageStartSec) * B.enragePerSec);
     const effectiveAtk = e.atk * mult;
     const rawAtk = Math.max(1, Math.round(effectiveAtk));
-    let rem = Math.max(Math.ceil(effectiveAtk * 0.4),
-      Math.round(effectiveAtk - st.stats.def * (st.breakT > 0 ? 0.5 : 1)));
-    let totalBlocked = Math.max(0, rawAtk - rem);
+    let rem = rawAtk;
+    let totalBlocked = 0;
     if (st.shield > 0) {
       const blocked = Math.min(st.shield, rem); st.shield -= blocked; rem -= blocked;
       totalBlocked += blocked;
     }
-    if (st.stats.def >= 10 && totalBlocked > 0 && !e.dead)
-      hitEnemy(e, Math.max(1, Math.round(totalBlocked * 0.5)));
+    if (st.stats.def >= 40 && totalBlocked > 0 && !e.dead)
+      hitEnemy(e, Math.max(1, Math.round(totalBlocked * 0.25)));
     if (rem > 0) { st.hp -= rem; dmgTaken += rem; }
-    if (!e.dead && rem > 0) {
+    if (st.stats.thorns > 0 && !e.dead) hitEnemy(e, st.stats.thorns);
+    if (!e.dead && rem > 0 && (st.cleanseT||0) <= 0) {
       if (e.behavior === 'venom') st.poison = Math.min(24, (st.poison || 0) + 3);
       if (e.behavior === 'curse') { st.curseT = 4; st.weakenT = 4; }
-      if (e.behavior === 'heavy') st.breakT = 4;
+      if (e.behavior === 'heavy') { st.breakT = 4; st.shield = Math.floor(st.shield / 2); }
       if (e.behavior === 'siphon') st.ki = Math.max(0, st.ki - 7);
       if (e.behavior === 'drain') {
         const drained = Math.min(e.maxHp - e.hp, Math.max(2, Math.round(rem * 0.6)));
@@ -258,7 +277,9 @@ function battle(st, node) {
       if (pending[i].delay <= 0) { const p = pending.splice(i, 1)[0]; p.fn(); }
     }
     if (st.hp <= 0) break;
-    st.ki = Math.min(B.maxKi, st.ki + B.kiRegen * (hasRelic(st, 'lantern') ? 1.28 : 1) * dt);
+    if (st.breakT <= 0 && st.shield < st.stats.def)
+      st.shield = Math.min(st.stats.def, st.shield + st.stats.def * 0.08 * dt);
+    st.ki = Math.min(st.maxKi, st.ki + B.kiRegen * (hasRelic(st, 'lantern') ? 1.28 : 1) * dt);
     if (waves.length) {
       nextWaveTimer -= dt;
       if (!alive().length && !queue.length) nextWaveTimer = Math.min(nextWaveTimer, B.waveBreatherSec);
@@ -287,13 +308,13 @@ function battle(st, node) {
         const hurt = st.hp < st.stats.maxHp * 0.55;
         const keyOf = c => { const d = effDef(c);
           return d.kind === 'permanent' ? Object.keys(d.stat)[0] : d.temp.type; };
-        const pref = hurt ? ['shield', 'heal', 'def', 'maxHp', 'aoe', 'back', 'damage', 'burn', 'atk', 'aspd', 'draw']
-          : ['atk', 'aspd', 'aoe', 'back', 'damage', 'burn', 'def', 'maxHp', 'shield', 'heal', 'draw'];
+        const pref = hurt ? ['shield', 'heal', 'freeze', 'def', 'maxHp', 'evade', 'aoe', 'back', 'chain', 'execute', 'burn', 'poison', 'atk', 'aspd', 'crit', 'critDmg', 'pierce', 'ls', 'thorns', 'maxKi', 'magic', 'cleanse', 'ki', 'draw']
+          : ['atk', 'aspd', 'crit', 'aoe', 'back', 'chain', 'execute', 'burn', 'poison', 'pierce', 'critDmg', 'maxKi', 'def', 'maxHp', 'evade', 'ls', 'thorns', 'shield', 'heal', 'freeze', 'magic', 'cleanse', 'ki', 'draw'];
         playCard(afford.sort((a, b) => pref.indexOf(keyOf(a)) - pref.indexOf(keyOf(b)))[0]);
         if (!alive().length && !queue.length && !waves.length) break;
       }
     }
-    st.curseT = Math.max(0, st.curseT - dt); st.weakenT = Math.max(0, st.weakenT - dt); st.breakT = Math.max(0, st.breakT - dt);
+    st.cleanseT = Math.max(0, (st.cleanseT||0) - dt); st.curseT = Math.max(0, st.curseT - dt); st.weakenT = Math.max(0, st.weakenT - dt); st.breakT = Math.max(0, st.breakT - dt);
     heroTimer += st.stats.aspd * (st.curseT > 0 ? 0.72 : 1) * dt;
     if (heroTimer >= 1) {
       heroTimer -= 1; // consumed even with no target (game.js)
@@ -301,11 +322,12 @@ function battle(st, node) {
       if (target) {
         st.heroAtkCount++;
         const pierce = st.stats.atk >= 30 && st.heroAtkCount % 3 === 0;
-        const crit = Math.random() * 100 < 10 + (hasRelic(st, 'feather') ? 8 : 0);
-        const dmg = Math.max(1, Math.round(st.stats.atk * (st.weakenT > 0 ? 0.75 : 1) * (pierce ? 1.4 : 1) * (crit ? 1.75 : 1) - (pierce ? 0 : target.def)));
+        const crit = Math.random() * 100 < (hasRelic(st, 'feather') ? 100 * (1 - (1 - st.stats.crit / 100) * 0.92) : st.stats.crit);
+        const effDef = pierce ? 0 : target.def * (1 - Math.min(100, st.stats.pierce)/100);
+        const dmg = Math.max(1, Math.round(st.stats.atk * (st.weakenT > 0 ? 0.75 : 1) * (pierce ? 1.4 : 1) * (crit ? (1 + st.stats.critDmg/100) : 1) - effDef));
         scheduleHit(0.30, () => {
           const liveTarget = !target.dead ? target : alive()[0];
-          if (liveTarget) hitEnemy(liveTarget, dmg, { isCrit: crit, isSweep: pierce });
+          if (liveTarget) hitEnemy(liveTarget, dmg, { isCrit: crit, isSweep: pierce, ls: st.stats.ls/100 });
         });
       }
     }
@@ -313,6 +335,7 @@ function battle(st, node) {
     // stop offset, only charge the attack timer once arrived and the
     // previous attack animation (0.66s) has finished.
     alive().forEach((e, idx) => {
+      if ((e.freezeTimer||0) > 0) { e.freezeTimer = Math.max(0, e.freezeTimer - dt); e.vel = 0; return; }
       e.attackT = Math.min(999, e.attackT + dt);
       const dynamicOffset = (e.kind === 'boss' ? 92 : 64) + Math.floor(idx / 3) * 44 +
         (e.behavior === 'ranged' ? B.rangedStopBonus : 0);
@@ -346,6 +369,7 @@ function battle(st, node) {
       alive().forEach(e => {
         if (e.behavior === 'regen' && e.hp > 0 && e.hp < e.maxHp)
           e.hp += Math.min(e.maxHp - e.hp, Math.max(2, Math.round(e.maxHp * 0.015)));
+        if (e.poison > 0) { e.hp = Math.max(0, e.hp - Math.max(1, Math.round(e.poison))); e.poison = Math.max(0, e.poison - 1); killCheck(e); }
         if (e.burn > 0) { e.hp = Math.max(0, e.hp - Math.max(1, Math.round(e.burn * bm))); killCheck(e); }
       });
     }
@@ -373,8 +397,8 @@ function chooseNext(st, map, cur) {
 function run(runIdx) {
   if (SEED !== null) seedRng((SEED + runIdx * 1013904223) >>> 0);
   const map = X.generateRunMap('scenario');
-  const st = { stats: { atk: 14, aspd: 1.00, def: 2, maxHp: 125 }, hp: 125, ki: B.startKi,
-    shield: 0, stones: 25, poison: 0, heroAtkCount: 0, relics: [],
+  const st = { stats: { atk: 14, aspd: 1.00, def: 15, maxHp: 125, crit: 10, critDmg: 75, ls: 0, evade: 6, thorns: 0, pierce: 0, maxKi: B.maxKi, magic: 10 }, hp: 125, ki: B.startKi,
+    shield: 0, stones: 25, maxKi: B.maxKi, poison: 0, heroAtkCount: 0, relics: [],
     deck: X.buildRandomStarterDeckIds().map(id => makeCard(id)) };
   let cur = map.layers[0][0];
   const nodes = [];
@@ -385,13 +409,13 @@ function run(runIdx) {
       hpFrac: Math.max(0, st.hp) / st.stats.maxHp });
     if (!r.win) break;
     st.stones += cur.stones;
-    const healFrac = cur.type === 'rest' ? 0.4 : (hasRelic(st, 'moss') ? 0.2 : 0.08);
+    const healFrac = cur.type === 'rest' ? 0.2 : (hasRelic(st, 'moss') ? 0.1 : 0.03);
     st.hp = Math.min(st.stats.maxHp, st.hp + Math.round(st.stats.maxHp * healFrac));
     st.poison = 0;
     if (BOT !== 'nocards') {
       // Card reward: pick the most useful of 3 (merge-aware). Greedy bots
       // reroll once (10 stones) when none of the 3 is a core card.
-      const pref = ['blade', 'sweep', 'iron', 'aegis', 'gale', 'vital', 'snipe', 'keen', 'drain', 'draw', 'flame'];
+      const pref = ['blade','iron','vital','leech','focus','shade','manastone','magic','sweep','chain','aegis','fang','lance','briar','gale','keen','flame','venom','snipe','spring','kiburst','cleanse','drain','draw','frost'];
       let choices = X.pickCardRewardIds(Math.random, cur.layer);
       if (BOT !== 'random-reward' && st.stones >= 10 &&
           Math.min(...choices.map(id => pref.indexOf(id))) >= 7) {
@@ -414,7 +438,7 @@ function run(runIdx) {
       // Good-deck bot also purges its weakest card when it can afford it.
       if (BOT === 'good-deck' && st.stones >= 15 && st.deck.length > 8) {
         const weak = [...st.deck].sort((a, b) => pref.indexOf(b.defId) - pref.indexOf(a.defId))[0];
-        if (weak && pref.indexOf(weak.defId) >= 7) {
+        if (weak && pref.indexOf(weak.defId) >= 18) {
           st.deck.splice(st.deck.indexOf(weak), 1); st.stones -= 15;
         }
       }
@@ -436,7 +460,7 @@ function run(runIdx) {
       }
       if (st.hp < st.stats.maxHp * 0.45 && st.stones >= 20) {
         st.stones -= 20;
-        st.hp = Math.min(st.stats.maxHp, st.hp + Math.round(st.stats.maxHp * 0.35));
+        st.hp = Math.min(st.stats.maxHp, st.hp + Math.round(st.stats.maxHp * 0.2));
       }
     }
     cur = chooseNext(st, map, cur);

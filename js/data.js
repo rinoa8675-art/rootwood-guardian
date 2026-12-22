@@ -105,7 +105,35 @@ const CARD_ICONS = {
 
   snipe: `<svg viewBox="0 0 24 24" fill="none" stroke="#8ef2cb" stroke-width="2.2" stroke-linecap="round"><circle cx="15" cy="9" r="5"/><path d="M15 2v4M15 12v4M8 9h4M18 9h4"/><path d="M3 21L12 12"/></svg>`,
 
-  draw: `<svg viewBox="0 0 24 24" fill="none" stroke="#8ef2cb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="15" rx="2"/><path d="M8 6V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-2"/></svg>`
+  draw: `<svg viewBox="0 0 24 24" fill="none" stroke="#8ef2cb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="15" rx="2"/><path d="M8 6V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-2"/></svg>`,
+
+  focus: `<svg viewBox="0 0 24 24" fill="none" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.6" fill="#ffd166"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>`,
+
+  fang: `<svg viewBox="0 0 24 24" fill="#ff8fa3" stroke="#ffe0e6" stroke-width="1.6" stroke-linejoin="round"><path d="M5 3h6l-1.5 13L7 21 5.8 10z"/><path d="M14 3h5l-1 9-2.2 4L14.6 9z"/></svg>`,
+
+  leech: `<svg viewBox="0 0 24 24" fill="#c9184a" stroke="#ffb3c6" stroke-width="1.6"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/><path d="M12 8v8M8.5 12h7" stroke="#ffe0e6" stroke-width="2" stroke-linecap="round"/></svg>`,
+
+  shade: `<svg viewBox="0 0 24 24" fill="#b8c0ff" stroke="#e0e4ff" stroke-width="1.6" stroke-linejoin="round"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5z"/></svg>`,
+
+  briar: `<svg viewBox="0 0 24 24" fill="none" stroke="#95d5b2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V8"/><path d="M12 14l-6-4M12 11l6-4M12 8L8 3M12 8l4-5"/></svg>`,
+
+  lance: `<svg viewBox="0 0 24 24" fill="none" stroke="#caf0f8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21L17 7"/><path d="M14 3l7 7-6 1-2-6z" fill="#caf0f8"/></svg>`,
+
+  spring: `<svg viewBox="0 0 24 24" fill="none" stroke="#90e0a8" stroke-width="2.2" stroke-linecap="round"><path d="M4 18c4-8 12-8 16 0"/><path d="M7 18c3-5 7-5 10 0"/><circle cx="12" cy="7" r="2.4" fill="#90e0a8"/></svg>`,
+
+  chain: `<svg viewBox="0 0 24 24" fill="#ffe14d" stroke="#fff3b0" stroke-width="1.4" stroke-linejoin="round"><polygon points="13 2 4 14 11 14 9 22 20 9 13 9"/></svg>`,
+
+  frost: `<svg viewBox="0 0 24 24" fill="none" stroke="#a9d6e5" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v20M4 6l16 12M20 6L4 18M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3"/></svg>`,
+
+  venom: `<svg viewBox="0 0 24 24" fill="#95d13d" stroke="#e9ffb0" stroke-width="1.6"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/><circle cx="10" cy="14" r="1.6" fill="#2d4a0e"/><circle cx="14.5" cy="17" r="1.2" fill="#2d4a0e"/></svg>`,
+
+  cleanse: `<svg viewBox="0 0 24 24" fill="none" stroke="#8ef2cb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2 5 5 .7-3.6 3.5.9 5.1L12 14.8 7.7 17.3l.9-5.1L5 8.7 10 8z"/></svg>`,
+
+  magic: `<svg viewBox="0 0 24 24" fill="#c77dff" stroke="#e0aaff" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2l2.4 6.2L21 9l-5 4.4 1.5 6.6L12 16.5 6.5 20 8 13.4 3 9l6.6-.8z"/></svg>`,
+
+  manastone: `<svg viewBox="0 0 24 24" fill="#9d4edd" stroke="#e0aaff" stroke-width="1.6" stroke-linejoin="round"><polygon points="12 2 20 9 12 22 4 9"/><path d="M4 9h16M12 2L8.5 9 12 22 15.5 9z" fill="none" stroke="#e0aaff"/></svg>`,
+
+  kiburst: `<svg viewBox="0 0 24 24" fill="none" stroke="#f5cc53" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="5" fill="#f5cc53"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>`
 
 };
 
@@ -115,16 +143,35 @@ const CARD_ICONS = {
 const CARD_DEFS = {
   // Cards are split by kind. A permanent card only raises one permanent
   // stat; a temporary card only applies one immediate battle effect.
-  blade: { id: 'blade', rarity: 'common', kind: 'permanent', cost: 20, color: '#dc4c59', stat: { atk: 6 } },
-  gale:  { id: 'gale',  rarity: 'rare', kind: 'permanent', cost: 20, color: '#57c268', stat: { aspd: 0.25 } },
-  iron:  { id: 'iron',  rarity: 'common', kind: 'permanent', cost: 20, color: '#708ca8', stat: { def: 3 } },
-  vital: { id: 'vital', rarity: 'common', kind: 'permanent', cost: 20, color: '#eb637c', stat: { maxHp: 18 } },
-  keen:  { id: 'keen',  rarity: 'common', kind: 'temporary', cost: 20, color: '#f09b38', temp: { type: 'damage', value: 36 } },
-  drain: { id: 'drain', rarity: 'common', kind: 'temporary', cost: 20, color: '#a864bd', temp: { type: 'heal', value: 32 } },
-  flame: { id: 'flame', rarity: 'rare', kind: 'temporary', cost: 30, color: '#e86b38', temp: { type: 'burn', value: 8 } },
-  aegis: { id: 'aegis', rarity: 'common', kind: 'temporary', cost: 20, color: '#ebd45c', temp: { type: 'shield', value: 36 } },
-  sweep: { id: 'sweep', rarity: 'epic', kind: 'temporary', cost: 30, color: '#ff9a5c', temp: { type: 'aoe', value: 24 } },
-  snipe: { id: 'snipe', rarity: 'epic', kind: 'temporary', cost: 20, color: '#5fd4a8', temp: { type: 'back', value: 58 } },
+  blade: { id: 'blade', rarity: 'common', kind: 'permanent', cost: 20, color: '#dc4c59', stat: { atk: 1 } },
+  gale:  { id: 'gale',  rarity: 'rare', kind: 'permanent', cost: 20, color: '#57c268', stat: { aspd: 0.01 } },
+  iron:  { id: 'iron',  rarity: 'common', kind: 'permanent', cost: 20, color: '#708ca8', stat: { def: 2 } },
+  vital: { id: 'vital', rarity: 'common', kind: 'permanent', cost: 20, color: '#eb637c', stat: { maxHp: 4 } },
+  focus: { id: 'focus', rarity: 'common', kind: 'permanent', cost: 20, color: '#ffd166', stat: { crit: 1 } },
+  fang:  { id: 'fang',  rarity: 'rare', kind: 'permanent', cost: 30, color: '#ff8fa3', stat: { critDmg: 5 } },
+  leech: { id: 'leech', rarity: 'common', kind: 'permanent', cost: 20, color: '#c9184a', stat: { ls: 1 } },
+  shade: { id: 'shade', rarity: 'common', kind: 'permanent', cost: 20, color: '#8d99f2', stat: { evade: 1 } },
+  briar: { id: 'briar', rarity: 'common', kind: 'permanent', cost: 20, color: '#52b788', stat: { thorns: 1 } },
+  lance: { id: 'lance', rarity: 'rare', kind: 'permanent', cost: 30, color: '#7cc7ff', stat: { pierce: 3 } },
+  spring:{ id: 'spring',rarity: 'rare', kind: 'permanent', cost: 30, color: '#90e0a8', stat: { maxKi: 5 } },
+  manastone:{ id: 'manastone', rarity: 'common', kind: 'permanent', cost: 20, color: '#9d4edd', stat: { magic: 1 } },
+  // Execute replaces the old flat 'damage' card, which was just a second
+  // basic attack: it hunts the lowest-HP enemy and hits 3x at <=35% HP,
+  // so timing/target choice is the point, not raw numbers.
+  keen:  { id: 'keen',  rarity: 'common', kind: 'temporary', cost: 20, color: '#f09b38', temp: { type: 'execute', value: 10 }, element: 'physical' },
+  drain: { id: 'drain', rarity: 'common', kind: 'temporary', cost: 20, color: '#a864bd', temp: { type: 'heal', value: 8 } },
+  flame: { id: 'flame', rarity: 'rare', kind: 'temporary', cost: 30, color: '#e86b38', temp: { type: 'burn', value: 4 }, element: 'fire' },
+  venom: { id: 'venom', rarity: 'common', kind: 'temporary', cost: 20, color: '#95d13d', temp: { type: 'poison', value: 3 }, element: 'poison' },
+  aegis: { id: 'aegis', rarity: 'common', kind: 'temporary', cost: 20, color: '#ebd45c', temp: { type: 'shield', value: 12 } },
+  sweep: { id: 'sweep', rarity: 'epic', kind: 'temporary', cost: 30, color: '#ff9a5c', temp: { type: 'aoe', value: 10 }, element: 'physical' },
+  snipe: { id: 'snipe', rarity: 'epic', kind: 'temporary', cost: 20, color: '#5fd4a8', temp: { type: 'back', value: 20 }, element: 'physical' },
+  chain: { id: 'chain', rarity: 'rare', kind: 'temporary', cost: 30, color: '#ffe14d', temp: { type: 'chain', value: 8 }, element: 'lightning' },
+  frost: { id: 'frost', rarity: 'rare', kind: 'temporary', cost: 30, color: '#a9d6e5', temp: { type: 'freeze', value: 2 }, element: 'ice' },
+  kiburst:{ id: 'kiburst', rarity: 'common', kind: 'temporary', cost: 20, color: '#f5cc53', temp: { type: 'ki', value: 15 } },
+  cleanse:{ id: 'cleanse', rarity: 'common', kind: 'temporary', cost: 20, color: '#8ef2cb', temp: { type: 'cleanse', value: 0 } },
+  // Magic damage scales ONLY with the magic stat (value = % of magic),
+  // never with attack: a magic build is a separate deck direction.
+  magic: { id: 'magic', rarity: 'rare', kind: 'temporary', cost: 30, color: '#c77dff', temp: { type: 'magic', value: 100 } },
   draw:  { id: 'draw',  rarity: 'rare', kind: 'temporary', cost: 10, color: '#5fd4a8', temp: { type: 'draw', value: 2 } }
 };
 
@@ -156,8 +203,8 @@ const BALANCE = {
   kiRegen: 10, // ki scale x10: draw costs 10 ki, a normal card 20
   startKi: 30,
   maxKi: 100,
-  enemyHpScale: 1.40,
-  enemyAtkScale: 0.24,
+  enemyHpScale: 0.11,
+  enemyAtkScale: 0.03,
   bossAtkScale: 0.05,
   bossHpScale: 0.08,
   enrageStartSec: 16,
@@ -186,8 +233,8 @@ const BALANCE = {
   intensityPerSpawn: 0.025,
   intensityCap: 0.55,
   fodderHpMult: { normal: 0.55, tank: 0.8, elite: 1, boss: 1 },
-  enemyAtkMult: 0.34,
-  earlyRampLayers: 13,
+  enemyAtkMult: 0.24,
+  earlyRampLayers: 6,
   // Difficulty curve (2026-12-22, tools/balance-sim.js seeded runs):
   // the early floor is higher so the first node cannot be cleared
   // without playing cards, but the ramp is longer and the base slope
@@ -198,10 +245,10 @@ const BALANCE = {
   // ~1.2/1.5x at layer 0, ~0.9/0.8x at layer 10, ~1.0x at layer 19
   // and ~1.6/1.6x at layer 29. A good deck clears; a random one
   // almost never does.
-  lateStartLayer: 11, lateHpPerLayer: 0.06, lateAtkPerLayer: 0.04,
-  late2StartLayer: 19, late2HpPerLayer: 0.16, late2AtkPerLayer: 0.12,
-  earlyAtkMult: 0.50,
-  earlyHpMult: 0.85,
+  lateStartLayer: 11, lateHpPerLayer: 0.008, lateAtkPerLayer: 0.004,
+  late2StartLayer: 19, late2HpPerLayer: 0.016, late2AtkPerLayer: 0.010,
+  earlyAtkMult: 0.32,
+  earlyHpMult: 0.62,
   // Basic attack is single-target only. Multi-target hits come from
   // strategy cards (aoe/back) so deck choices matter against waves.
   cleaveMults: [],
@@ -236,7 +283,10 @@ const STARTER_DECK_MAX = 8;
 // (a 7-card starter pack holds an epic about 0.7% of the time).
 const STARTER_CARD_POOL = [
   ['blade', 3], ['gale', 2], ['iron', 3], ['vital', 2],
-  ['keen', 1], ['drain', 1], ['flame', 1], ['aegis', 2], ['sweep', 1], ['snipe', 1], ['draw', 2]
+  ['focus', 2], ['fang', 1], ['leech', 2], ['shade', 2], ['briar', 2],
+  ['lance', 1], ['spring', 1], ['manastone', 2],
+  ['keen', 2], ['venom', 2], ['drain', 2], ['flame', 1], ['aegis', 2], ['sweep', 1],
+  ['snipe', 1], ['chain', 1], ['frost', 1], ['kiburst', 2], ['cleanse', 1], ['magic', 1], ['draw', 2]
 ];
 const CARD_RARITY_GATE = {
   common: { start: 1, perLayer: 0 },
@@ -264,17 +314,36 @@ function pickWeightedCard(random, layer = 0, onlyIds = null) {
 function buildRandomStarterDeckIds(random = Math.random) {
   const size = STARTER_DECK_MIN +
     Math.floor(random() * (STARTER_DECK_MAX - STARTER_DECK_MIN + 1));
-  const ids = Array.from({ length: size }, () => pickWeightedCard(random));
+  // Diversity: repeats are heavily damped and capped at 2 copies, so a
+  // 6-8 card pack is mostly distinct cards (new stat/temp cards included)
+  // instead of 3-4 copies of the same basic card.
+  const ids = [];
+  while (ids.length < size) {
+    const counts = {};
+    ids.forEach(id => { counts[id] = (counts[id] || 0) + 1; });
+    const pool = STARTER_CARD_POOL.filter(([id]) => (counts[id] || 0) < 2);
+    const weightOf = id => cardWeightAtLayer(id, 0) * (counts[id] ? 0.18 : 1);
+    const total = pool.reduce((sum, [id]) => sum + weightOf(id), 0);
+    let roll = random() * total, picked = pool[pool.length - 1][0];
+    for (const [id] of pool) { roll -= weightOf(id); if (roll < 0) { picked = id; break; } }
+    ids.push(picked);
+  }
   // Keep the random deck playable and mixed: at least one permanent card,
   // one temporary card, one attack card, and one defense card.
   const requirements = [
     CARD_IDS.filter(id => CARD_DEFS[id].kind === 'permanent'),
+    CARD_IDS.filter(id => CARD_DEFS[id].kind === 'permanent'),
     CARD_IDS.filter(id => CARD_DEFS[id].kind === 'temporary'),
-    ['blade', 'keen', 'flame', 'sweep', 'snipe'],
-    ['iron', 'aegis']
+    CARD_IDS.filter(id => CARD_DEFS[id].kind === 'temporary'),
+    ['blade', 'focus', 'fang', 'lance', 'keen', 'flame', 'venom', 'sweep', 'snipe', 'chain'],
+    ['iron', 'aegis', 'shade', 'briar', 'vital']
   ];
+  const seenGroups = new Map();
   for (const required of requirements) {
-    if (ids.some(id => required.includes(id))) continue;
+    const groupKey = required.join(',');
+    const need = (seenGroups.get(groupKey) || 0) + 1;
+    seenGroups.set(groupKey, need);
+    if (ids.filter(id => required.includes(id)).length >= need) continue;
     const replacement = pickWeightedCard(random, 0, required);
     let replaceAt = ids.findIndex(id => requirements.every(group =>
       !group.includes(id) || ids.filter(x => group.includes(x)).length > 1));
@@ -303,6 +372,69 @@ function pickCardRewardIds(random = Math.random, layer = 0) {
     if (!ids.includes(id)) ids.push(id);
   }
   return ids;
+}
+
+/* ================= ELEMENTS =================
+   Every enemy has one weakness (takes 1.5x) and one resistance (0.5x).
+   Elemental cards (fire burn / ice freeze / lightning chain / poison)
+   and physical hits (basic attack, execute, sweep, snipe) all check it,
+   so building a deck around the elements on the map matters. The card
+   prints its base value; the 1.5x/0.5x modifier is stated in its desc
+   and shown as a weakness floater when it applies. */
+const ELEMENTS = ['physical', 'fire', 'ice', 'lightning', 'poison'];
+const ELEMENT_WEAK_MULT = 1.5;
+const ELEMENT_RESIST_MULT = 0.5;
+const ELEMENT_PROFILES = {
+  // plant / wood / insect: burns well, shrugs off poison
+  sproutling: ['fire', 'poison'], barkbeetle: ['fire', 'poison'],
+  mossgolem: ['fire', 'poison'], rootserpent: ['fire', 'poison'],
+  bloodvine: ['fire', 'poison'], thornrat: ['fire', 'poison'],
+  thornqueen: ['fire', 'poison'], ancienttreant: ['fire', 'poison'],
+  elderroot: ['fire', 'poison'], rootknight: ['fire', 'poison'],
+  mushroom: ['fire', 'poison'], gloomshroom: ['fire', 'poison'],
+  moth: ['fire', 'poison'], lanternmoth: ['fire', 'poison'],
+  plaguemoth: ['fire', 'poison'], goldbeetle: ['fire', 'physical'],
+  // water: conducts lightning, douses fire
+  toad: ['lightning', 'fire'], mudfrog: ['lightning', 'fire'],
+  pondspirit: ['lightning', 'fire'], rainspirit: ['lightning', 'fire'],
+  swampking: ['lightning', 'fire'], bogwitch: ['lightning', 'fire'],
+  cindertoad: ['ice', 'fire'],
+  // fire / ember: melts to ice, resists fire
+  emberimp: ['ice', 'fire'], ashwolf: ['ice', 'fire'],
+  // ice: melts to fire, resists ice
+  frostmoth: ['fire', 'ice'],
+  // ghost / spirit / shadow: physical passes through, fire bites
+  bellwraith: ['fire', 'physical'], soulharvester: ['fire', 'physical'],
+  shadowimp: ['fire', 'physical'], mistdeer: ['fire', 'physical'],
+  voidfox: ['lightning', 'physical'], inkserpent: ['lightning', 'physical'],
+  // stone / metal / shell: lightning cracks it, physical glances off
+  turtle: ['lightning', 'physical'], stonecrab: ['lightning', 'physical'],
+  obsidianturtle: ['lightning', 'physical'], ironboar: ['lightning', 'physical'],
+  sentinel: ['lightning', 'physical'], crystalstag: ['fire', 'ice'],
+  // undead / bone: fire purges, poison does nothing
+  bonebell: ['fire', 'poison'], graveowl: ['fire', 'poison'],
+  // beasts: poison works, ice slows less
+  goblin: ['poison', 'ice'], wolf: ['poison', 'ice'], fox: ['poison', 'ice'],
+  dewfox: ['physical', 'fire'], moonrabbit: ['physical', 'ice'],
+  nightpanther: ['poison', 'ice'], windsparrow: ['physical', 'poison'],
+  stormhawk: ['ice', 'lightning'], sporebat: ['fire', 'poison'],
+  boss: ['fire', 'poison']
+};
+function enemyElements(kind) {
+  const p = ELEMENT_PROFILES[kind];
+  if (p) return { weak: p[0], resist: p[1] };
+  // Deterministic fallback so every species has a profile.
+  let h = 0;
+  for (const ch of String(kind)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const pool = ['fire', 'ice', 'lightning', 'poison'];
+  return { weak: pool[h % 4], resist: pool[(h >> 3) % 4] === pool[h % 4] ? 'physical' : pool[(h >> 3) % 4] };
+}
+function elementMult(kind, element) {
+  if (!element) return 1;
+  const p = enemyElements(kind);
+  if (p.weak === element) return ELEMENT_WEAK_MULT;
+  if (p.resist === element) return ELEMENT_RESIST_MULT;
+  return 1;
 }
 
 const RELIC_DEFS = [
