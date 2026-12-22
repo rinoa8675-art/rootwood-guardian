@@ -186,7 +186,7 @@ const I18N = {
     tabDeck: '✦ 내 덱', tabShop: '🏮 상점', tabRoute: '◈ 다음 경로',
 
     skipReward: '건너뛰기', undoBtn: '↩ 되돌리기', undoDone: '되돌렸습니다', mergeReadyCount: (n) => `합성 가능한 카드 ${n}종이 준비되었습니다!`, continueToHub: '정비소로 이동 →',
-    cardRewardHead: '🎴 카드 보상 — 1장 골라 덱에 넣기', cardRewardSub: '같은 카드 3장이 모이면 정비 화면에서 합성할 수 있습니다', cardRewardSkip: s => `건너뛰기 (+💎${s})`, deckBuildHint: '보상 카드로 덱을 키우고, 빼기로 다듬고, 같은 카드 3장으로 합성하세요', addCardBtn: '덱에 넣기', removeCardBtn: c => `빼기 💎${c}`, mergeCardBtn: '합성 3→1', tierStars: n => '★'.repeat(n), toastCardAdded: n => `🎴 「${n}」 덱에 넣었습니다`, toastCardRemoved: n => `🗑 「${n}」 덱에서 뺐습니다`, toastCardMerged: (n, st) => `✨ 「${n} ${st}」 합성 완료!`, deckMinNote: n => `덱 최소 ${n}장`,
+    cardRewardHead: '🎴 카드 보상 — 1장 골라 덱에 넣기', cardRewardSub: '같은 카드 3장이 모이면 정비 화면에서 합성할 수 있습니다', cardRewardSkip: s => `건너뛰기 (+💎${s})`, cardRewardReroll: c => `새로고침 💎${c} (1회)`, cardRewardRerolled: '새로고침 사용됨', mapPickHint: '지도에서 다음 노드를 눌러 선택', toastCardRewardRerolled: '🎴 보상 카드를 새로 뽑았습니다', deckBuildHint: '보상 카드로 덱을 키우고, 빼기로 다듬고, 같은 카드 3장으로 합성하세요', addCardBtn: '덱에 넣기', removeCardBtn: c => `빼기 💎${c}`, mergeCardBtn: '합성 3→1', tierStars: n => '★'.repeat(n), toastCardAdded: n => `🎴 「${n}」 덱에 넣었습니다`, toastCardRemoved: n => `🗑 「${n}」 덱에서 뺐습니다`, toastCardMerged: (n, st) => `✨ 「${n} ${st}」 합성 완료!`, deckMinNote: n => `덱 최소 ${n}장`,
 
     burnWord: '화상',
 
@@ -522,7 +522,7 @@ const I18N = {
     tabDeck: '✦ My Deck', tabShop: '🏮 Shop', tabRoute: '◈ Next Path',
 
     skipReward: 'Skip', undoBtn: '↩ Undo', undoDone: 'Undone', mergeReadyCount: (n) => `${n} merge(s) ready!`, continueToHub: 'Open Camp →',
-    cardRewardHead: '🎴 Card Reward — pick 1 to add', cardRewardSub: 'Collect 3 copies of a card to merge them in camp', cardRewardSkip: s => `Skip (+💎${s})`, deckBuildHint: 'Grow with rewards, trim by removing, merge 3 identical cards', addCardBtn: 'Add to deck', removeCardBtn: c => `Remove 💎${c}`, mergeCardBtn: 'Merge 3→1', tierStars: n => '★'.repeat(n), toastCardAdded: n => `🎴 Added 「${n}」 to your deck`, toastCardRemoved: n => `🗑 Removed 「${n}」 from your deck`, toastCardMerged: (n, st) => `✨ Merged into 「${n} ${st}」!`, deckMinNote: n => `Deck minimum ${n}`,
+    cardRewardHead: '🎴 Card Reward — pick 1 to add', cardRewardSub: 'Collect 3 copies of a card to merge them in camp', cardRewardSkip: s => `Skip (+💎${s})`, cardRewardReroll: c => `Reroll 💎${c} (once)`, cardRewardRerolled: 'Reroll used', mapPickHint: 'Tap a node on the map to choose', toastCardRewardRerolled: '🎴 Reward cards rerolled', deckBuildHint: 'Grow with rewards, trim by removing, merge 3 identical cards', addCardBtn: 'Add to deck', removeCardBtn: c => `Remove 💎${c}`, mergeCardBtn: 'Merge 3→1', tierStars: n => '★'.repeat(n), toastCardAdded: n => `🎴 Added 「${n}」 to your deck`, toastCardRemoved: n => `🗑 Removed 「${n}」 from your deck`, toastCardMerged: (n, st) => `✨ Merged into 「${n} ${st}」!`, deckMinNote: n => `Deck minimum ${n}`,
 
     burnWord: 'Burn',
 
@@ -858,7 +858,7 @@ const I18N = {
     tabDeck: '✦ 我的卡组', tabShop: '🏮 商店', tabRoute: '◈ 下一路线',
 
     skipReward: '跳过', undoBtn: '↩ 撤销', undoDone: '已撤销', mergeReadyCount: (n) => `有 ${n} 组卡牌可合成！`, continueToHub: '进入整备 →',
-    cardRewardHead: '🎴 卡牌奖励 — 选1张加入卡组', cardRewardSub: '集齐3张相同卡牌可在整备界面合成', cardRewardSkip: s => `跳过 (+💎${s})`, deckBuildHint: '用奖励扩充卡组，移除精简，3张相同卡牌合成', addCardBtn: '加入卡组', removeCardBtn: c => `移除 💎${c}`, mergeCardBtn: '合成 3→1', tierStars: n => '★'.repeat(n), toastCardAdded: n => `🎴 「${n}」已加入卡组`, toastCardRemoved: n => `🗑 「${n}」已从卡组移除`, toastCardMerged: (n, st) => `✨ 合成为「${n} ${st}」！`, deckMinNote: n => `卡组最少${n}张`,
+    cardRewardHead: '🎴 卡牌奖励 — 选1张加入卡组', cardRewardSub: '集齐3张相同卡牌可在整备界面合成', cardRewardSkip: s => `跳过 (+💎${s})`, cardRewardReroll: c => `刷新 💎${c}（1次）`, cardRewardRerolled: '已刷新', mapPickHint: '点击地图上的节点选择', toastCardRewardRerolled: '🎴 奖励卡牌已刷新', deckBuildHint: '用奖励扩充卡组，移除精简，3张相同卡牌合成', addCardBtn: '加入卡组', removeCardBtn: c => `移除 💎${c}`, mergeCardBtn: '合成 3→1', tierStars: n => '★'.repeat(n), toastCardAdded: n => `🎴 「${n}」已加入卡组`, toastCardRemoved: n => `🗑 「${n}」已从卡组移除`, toastCardMerged: (n, st) => `✨ 合成为「${n} ${st}」！`, deckMinNote: n => `卡组最少${n}张`,
 
     burnWord: '灼烧',
 

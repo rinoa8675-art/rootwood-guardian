@@ -524,7 +524,7 @@ function newRun(mode) {
 
     battleActive: false, waveCleared: false, burnTickTimer: 0,
 
-    relicChoices: [], relicTaken: false, cardRewardChoices: [], cardRewardTaken: true,
+    relicChoices: [], relicTaken: false, cardRewardChoices: [], cardRewardTaken: true, cardRewardRerolled: false, cardRewardLayer: 0,
 
     healUsed: false,
 
@@ -3507,14 +3507,20 @@ function drawNodeMap() {
       const isSelected = node.id === state.selectedNodeId && state.phase === 'prep';
       const isReachable = reachable.has(node.id);
       const r = node.type === 'boss' ? 15 : 12;
-      mapNodeCoords.push({ node, x, y, r: r + 6 });
+      mapNodeCoords.push({ node, x, y, r: isReachable ? r + 14 : r + 6 });
       if (isCurrent || isSelected) {
         const g = ctx.createRadialGradient(x, y, 4, x, y, r + 11);
         g.addColorStop(0, isSelected ? 'rgba(245,200,91,0.65)' : 'rgba(244,114,182,0.65)');
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r + 11, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.fillStyle = visited.has(node.id) ? '#285947' : isCurrent ? '#db2777' : '#1b2633';
+      if (isReachable && !isSelected) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(245,200,91,0.85)'; ctx.lineWidth = 2; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.arc(x, y, r + 6, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = visited.has(node.id) ? '#285947' : isCurrent ? '#db2777' : isReachable ? '#3a2f14' : '#1b2633';
       ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = isSelected ? '#f5c85b' : colors[node.type] || '#738d9c';
       ctx.lineWidth = isSelected || isReachable ? 3 : 2; ctx.stroke();
@@ -3523,7 +3529,7 @@ function drawNodeMap() {
       ctx.fillText(icons[node.type] || '⚔', x, y + 0.5);
       if (isReachable || isSelected) {
         ctx.font = '700 9px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        ctx.fillText(`💀${node.mobCount}`, x, y + r + 9);
+        ctx.fillText(`💀${node.mobCount} 💎${node.stones}`, x, y + r + 9);
       }
     }
   }
@@ -3561,6 +3567,8 @@ function enterPrepPhase() {
 
   state.cardRewardChoices = pickCardRewardIds(Math.random, clearedLayer);
   state.cardRewardTaken = false;
+  state.cardRewardRerolled = false;
+  state.cardRewardLayer = clearedLayer;
 
   // The next node is chosen on the map from the nodes this node connects
   // to; default to the first reachable one so the run can always proceed.
@@ -3633,28 +3641,14 @@ function renderPrep() {
     (ruleText ? `<span class="tactic-tag">◈ ${ruleText}</span>` : '');
 
 
-  // Map path choice: only nodes connected to the current node can be
-  // picked, each showing its type, combo, mob count and reward.
-  const routeBar = document.getElementById('route-choices-bar');
-  if (routeBar) {
-    const choices = reachableNextNodes();
-    if (choices.length) {
-      routeBar.style.display = 'grid';
-      routeBar.innerHTML = choices.map(node =>
-        `<button class="route-btn ${state.selectedNodeId === node.id ? 'active' : ''}" data-node-id="${node.id}">
-          <span class="rt-name">${t.nodeTypes[node.type]} · 💀${node.mobCount}</span>
-          <span class="rt-desc">${t.combos[node.combo]} · 💎${node.stones}${node.type === 'elite' ? ' · ' + t.nodeEliteBonus : node.type === 'rest' ? ' · ' + t.nodeRestBonus : ''}</span>
-        </button>`).join('');
-      routeBar.querySelectorAll('[data-node-id]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          AudioEngine.init(); AudioEngine.playCard(1);
-          state.selectedNodeId = btn.getAttribute('data-node-id');
-          renderPrep();
-        });
-      });
-    } else {
-      routeBar.style.display = 'none';
-    }
+  // Map path choice: tap a reachable node directly on the map.
+  // Only a one-line summary of the selected node is shown below it.
+  const nodeInfo = document.getElementById('route-node-info');
+  if (nodeInfo) {
+    const sel = reachableNextNodes().find(n => n.id === state.selectedNodeId) || reachableNextNodes()[0];
+    nodeInfo.textContent = sel
+      ? `${t.mapPickHint} · ${t.nodeTypes[sel.type]} · 💀${sel.mobCount} · ${t.combos[sel.combo]} · 💎${sel.stones}${sel.type === 'elite' ? ' · ' + t.nodeEliteBonus : sel.type === 'rest' ? ' · ' + t.nodeRestBonus : ''}`
+      : t.mapPickHint;
   }
 
   // Card reward: pick 1 of 3 to add to the deck (or skip for stones).
@@ -3673,6 +3667,32 @@ function renderPrep() {
       state.stones += CARD_REWARD_SKIP_STONES;
       AudioEngine.playCard(1); renderPrep();
     };
+    const rerollBtn = document.getElementById('btn-card-reward-reroll');
+    if (rerollBtn) {
+      const rerolled = Boolean(state.cardRewardRerolled);
+      rerollBtn.textContent = rerolled ? t.cardRewardRerolled : t.cardRewardReroll(CARD_REWARD_REROLL_COST);
+      rerollBtn.disabled = !hasCardReward || rerolled || state.stones < CARD_REWARD_REROLL_COST;
+      rerollBtn.onclick = () => {
+        if (state.cardRewardTaken || state.cardRewardRerolled || state.stones < CARD_REWARD_REROLL_COST) return;
+        AudioEngine.init();
+        // No pushUndo here on purpose: undoing a reroll would restore the
+        // stones and the unused flag, letting the player reroll for free
+        // until a desired set appears. Undo after picking a card still
+        // returns to this rerolled set with the cost already paid.
+        state.stones -= CARD_REWARD_REROLL_COST;
+        state.cardRewardRerolled = true;
+        const layer = Number.isFinite(state.cardRewardLayer) ? state.cardRewardLayer : Math.max(0, state.stageIndex - 1);
+        const prevKey = [...state.cardRewardChoices].sort().join(',');
+        let next = pickCardRewardIds(Math.random, layer);
+        for (let tries = 0; tries < 20 && [...next].sort().join(',') === prevKey; tries++) {
+          next = pickCardRewardIds(Math.random, layer);
+        }
+        state.cardRewardChoices = next;
+        AudioEngine.playCard(1);
+        showToast(t.toastCardRewardRerolled);
+        renderPrep();
+      };
+    }
     const grid = document.getElementById('card-reward-grid');
     grid.innerHTML = hasCardReward ? state.cardRewardChoices.map((defId, i) => {
       const owned = state.deck.filter(c => c.defId === defId && cardTier(c) === 1).length;
@@ -3858,7 +3878,7 @@ function renderPrep() {
 
     });
 
-    if (prepTab === 'route') requestAnimationFrame(() => drawNodeMap());
+    requestAnimationFrame(() => drawNodeMap());
 
   }
 
@@ -4137,7 +4157,15 @@ document.querySelectorAll('[data-prep-tab]').forEach(btn => {
 document.getElementById('map-canvas').addEventListener('click', e => {
   if (!state || state.phase !== 'prep') return;
   const rect = e.target.getBoundingClientRect();
-  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  let x, y;
+  if (document.documentElement.classList.contains('force-landscape')) {
+    // App is CSS-rotated 90deg: screen point -> canvas-local point.
+    const W = rect.height, H = rect.width;
+    x = W / 2 + (e.clientY - (rect.top + rect.height / 2));
+    y = H / 2 - (e.clientX - (rect.left + rect.width / 2));
+  } else {
+    x = e.clientX - rect.left; y = e.clientY - rect.top;
+  }
   const hit = mapNodeCoords.find(c => Math.hypot(c.x - x, c.y - y) <= c.r);
   if (hit && reachableNextNodes().some(n => n.id === hit.node.id)) {
     AudioEngine.init(); AudioEngine.playCard(1);

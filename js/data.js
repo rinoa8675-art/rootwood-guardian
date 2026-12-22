@@ -218,6 +218,7 @@ const CARD_MAX_TIER = 3;
 const CARD_TIER_MULT = [1, 2.2, 4.8]; // effect multiplier per tier (index tier-1)
 const CARD_REWARD_CHOICES = 3;
 const CARD_REWARD_SKIP_STONES = 10;
+const CARD_REWARD_REROLL_COST = 10; // stones for one reward reroll per reward (vs remove 15)
 const STARTER_DECK_MIN = 6;
 const STARTER_DECK_MAX = 8;
 // Weighted random pool across permanent and temporary cards.
