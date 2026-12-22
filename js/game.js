@@ -276,7 +276,13 @@ function effectiveCardDef(card) {
   const tier = cardTier(card);
   if (tier === 1) return base;
   const mult = CARD_TIER_MULT[tier - 1];
-  const def = { ...base, cost: base.cost + (tier - 1) * 10 };
+  // Merging is only a little more ki-efficient than playing the copies
+  // separately (tier2: 2.2x effect for 40 ki vs 3x for 60), not 2.4x.
+  // Cards whose value scales by a flat step instead of the multiplier
+  // (draw/freeze/cleanse/ki) keep the gentler +10/tier.
+  const flatStep = base.kind === 'temporary' &&
+    ['draw','freeze','cleanse','ki'].includes(base.temp.type);
+  const def = { ...base, cost: base.cost + (tier - 1) * (flatStep ? 10 : 20) };
   if (base.kind === 'permanent') {
     const [stat, value] = Object.entries(base.stat)[0];
     def.stat = { [stat]: stat === 'aspd' ? +(value * mult).toFixed(2) : Math.round(value * mult) };
@@ -1391,12 +1397,17 @@ function dealDamageToEnemy(enemy, amount, isCrit, addBurn = 0, extraDrain = 0, i
 
   if (lsRatio > 0 && dealt > 0 && (state.hp < state.stats.maxHp)) {
 
-    const healAmt = Math.max(1, Math.round(dealt * lsRatio));
-
-    healHero(healAmt);
-
-    const hpPos = getHeroPos();
-    spawnFloater(hpPos.x - 14, hpPos.y - 84, `♥ +${healAmt}`, '#5df0a0', 15, true, 'heal');
+    // Fractional accumulator: +1% lifesteal on a 14-damage hit is 0.14 HP,
+    // not a guaranteed 1 HP (that was ~7% in practice). Carry the
+    // remainder so the printed % is the real %.
+    state.lsAcc = (state.lsAcc || 0) + dealt * lsRatio;
+    const healAmt = Math.floor(state.lsAcc);
+    if (healAmt >= 1) {
+      state.lsAcc -= healAmt;
+      healHero(healAmt);
+      const hpPos = getHeroPos();
+      spawnFloater(hpPos.x - 14, hpPos.y - 84, `♥ +${healAmt}`, '#5df0a0', 15, true, 'heal');
+    }
 
   }
 

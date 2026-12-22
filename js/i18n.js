@@ -277,7 +277,7 @@ const I18N = {
       frost: { name: '서리', desc: '❄냉기 · 모든 적 정지 (초, 약점 1.5배)' },
       kiburst: { name: '키순환', desc: '키를 즉시 충전한다' },
       cleanse: { name: '해독', desc: '독·디버프 전부 해제 (합성 시 면역)' },
-      magic: { name: '원소 마법', desc: '마력의 100% · 약점 속성으로 공격' },
+      magic: { name: '원소 마법', desc: '마력의 100% · 약점 1.5배로 공격' },
       manastone: { name: '마력석', desc: '마력 증가 (마법 피해)' },
       draw: { name: '뽑기', desc: '덱에서 2장 뽑는다' }
 

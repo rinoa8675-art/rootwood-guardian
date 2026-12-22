@@ -69,7 +69,8 @@ function effDef(card) {
   const base = X.CARD_DEFS[card.defId], tier = card.tier || 1;
   if (tier === 1) return base;
   const mult = X.CARD_TIER_MULT[tier - 1];
-  const def = { ...base, cost: base.cost + (tier - 1) * 10 };
+  const flatStep = base.kind === 'temporary' && ['draw','freeze','cleanse','ki'].includes(base.temp.type);
+  const def = { ...base, cost: base.cost + (tier - 1) * (flatStep ? 10 : 20) };
   if (base.kind === 'permanent') {
     const [stat, value] = Object.entries(base.stat)[0];
     def.stat = { [stat]: stat === 'aspd' ? +(value * mult).toFixed(2) : Math.round(value * mult) };
@@ -171,8 +172,11 @@ function battle(st, node) {
     }
     const dealt = Math.min(amount, e.hp);
     e.hp = Math.max(0, e.hp - amount);
-    if (opts.ls > 0 && dealt > 0 && st.hp < st.stats.maxHp)
-      st.hp = Math.min(st.stats.maxHp, st.hp + Math.max(1, Math.round(dealt * opts.ls)));
+    if (opts.ls > 0 && dealt > 0 && st.hp < st.stats.maxHp) {
+      st.lsAcc = (st.lsAcc || 0) + dealt * opts.ls;
+      const healAmt = Math.floor(st.lsAcc);
+      if (healAmt >= 1) { st.lsAcc -= healAmt; st.hp = Math.min(st.stats.maxHp, st.hp + healAmt); }
+    }
     if (opts.isCrit) {
       if (hasRelic(st, 'dagger') && st.hp < st.stats.maxHp)
         st.hp = Math.min(st.stats.maxHp, st.hp + 3);
