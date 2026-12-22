@@ -228,7 +228,7 @@ function isFinalStage() {
   return currentMode() !== 'endless' && state.stageIndex >= totalStages() - 1;
 }
 function currentAbyssRule() {
-  return currentMode() === 'abyss' ? abyssRule(state.stageIndex) : {};
+  return currentMode() === 'abyss' && state ? abyssRule(state.stageIndex) : {};
 }
 function currentHandSize() { return currentAbyssRule().handSize || HAND_SIZE; }
 function stageLabel(stageIndex) {
@@ -679,7 +679,7 @@ function renderBattleStats() {
 
     row('atk', 'sbar-atk', st.atk, `${s.atk}`) +
 
-    row('aspd', 'sbar-spd', st.aspd, `+${Math.round((s.aspd / 0.72 - 1) * 100)}%`);
+    row('aspd', 'sbar-spd', st.aspd, `+${Math.round((s.aspd - 1) * 100)}%`);
 
 
   document.getElementById('battle-relics').innerHTML = state.relics.map(r => {
@@ -711,17 +711,36 @@ function renderWaveHud() {
     (debuffs ? `\n${debuffs}` : '');
 }
 
+// Single source for "what the card says" == "what playing it does".
+// Abyss penalties and the souljar heal bonus are folded into the printed
+// number, so the hand never promises more (or less) than it applies.
+function permAppliedValue(stat, value) {
+  const mult = currentAbyssRule().growthMult || 1;
+  return stat === 'aspd' ? +(value * mult).toFixed(2)
+    : Math.max(mult < 1 ? 1 : 0, Math.round(value * mult));
+}
+function tempAppliedValue(def) {
+  const rule = currentAbyssRule();
+  let value = scaledTempValue(def);
+  if (def.temp.type !== 'draw') value = Math.max(1, Math.round(value * (rule.tempMult || 1)));
+  if (def.temp.type === 'shield') value = Math.max(1, Math.round(value * (rule.shieldMult || 1)));
+  if (def.temp.type === 'heal' && hasRelic('souljar')) value = Math.round(value * 1.5);
+  return value;
+}
 function cardValueText(def) {
   const t = T();
   if (def.kind === 'permanent') {
-    const [stat, value] = Object.entries(def.stat)[0];
+    const [stat, raw] = Object.entries(def.stat)[0];
+    const value = permAppliedValue(stat, raw);
     const statName = stat === 'maxHp' ? t.stats.hp : t.stats[stat];
-    const num = stat === 'aspd' ? `+${Math.round(value / 0.72 * 100)}%` : `+${value}`;
+    // Base aspd is 1.00, so +0.25 is +25% (was divided by a stale 0.72
+    // base and printed +35%).
+    const num = stat === 'aspd' ? `+${Math.round(value * 100)}%` : `+${value}`;
     return `${t.cardKind.permanent} ${statName} ${num}`;
   }
   const name = t.tempNames[def.temp.type];
   if (def.temp.type === 'draw') return `${t.cardKind.temporary} ${name} ${def.temp.value}`;
-  return `${t.cardKind.temporary} ${name} ${scaledTempValue(def)}`;
+  return `${t.cardKind.temporary} ${name} ${tempAppliedValue(def)}`;
 }
 
 function buildCardHTML(card, opts = {}) {
@@ -1072,22 +1091,16 @@ function applyStatBoost(rawStatObj) {
 
   if (!rawStatObj) return;
 
-  // Anti-stall: after the first growthFullCards plays of a battle, permanent
-  // gains shrink, so dragging a fight out cannot out-grow a fast clear.
-  const late = (state.cardsPlayedThisBattle || 0) > BALANCE.growthFullCards;
-  const mult = (late ? BALANCE.growthLateMult : 1) * (currentAbyssRule().growthMult || 1);
+  // Apply exactly the printed value (only an announced abyss growth
+  // penalty scales it, and cardValueText prints that scaled number).
   const statObj = {};
-  for (const k of Object.keys(rawStatObj)) {
-    statObj[k] = k === 'aspd'
-      ? +(rawStatObj[k] * mult).toFixed(2)
-      : Math.max(mult < 1 ? 1 : 0, Math.round(rawStatObj[k] * mult));
-  }
+  for (const k of Object.keys(rawStatObj)) statObj[k] = permAppliedValue(k, rawStatObj[k]);
 
   const keys = [], pos = getHeroPos(), st = T().stats;
 
   if (statObj.atk) { state.stats.atk += statObj.atk; state.grown.atk += statObj.atk; keys.push('atk'); spawnFloater(pos.x, pos.y - 54, `${st.atk} +${statObj.atk}`, '#ffe394', 11); }
 
-  if (statObj.aspd) { state.stats.aspd = +(state.stats.aspd + statObj.aspd).toFixed(2); state.grown.aspd = +(state.grown.aspd + statObj.aspd).toFixed(2); keys.push('aspd'); spawnFloater(pos.x + 10, pos.y - 68, `${st.aspd} +${Math.round(statObj.aspd / 0.72 * 100)}%`, '#8ef2cb', 10.5); }
+  if (statObj.aspd) { state.stats.aspd = +(state.stats.aspd + statObj.aspd).toFixed(2); state.grown.aspd = +(state.grown.aspd + statObj.aspd).toFixed(2); keys.push('aspd'); spawnFloater(pos.x + 10, pos.y - 68, `${st.aspd} +${Math.round(statObj.aspd * 100)}%`, '#8ef2cb', 10.5); }
 
   if (statObj.def) { state.stats.def += statObj.def; state.grown.def += statObj.def; keys.push('def'); spawnFloater(pos.x - 8, pos.y - 58, `${st.def} +${statObj.def}`, '#a8d1f5', 10.5); }
 
@@ -1113,10 +1126,7 @@ function applyStatBoost(rawStatObj) {
 function applyTemporaryCard(def) {
   const pos = getHeroPos();
   const { type } = def.temp;
-  const rule = currentAbyssRule();
-  let value = scaledTempValue(def);
-  if (type !== 'draw') value = Math.max(1, Math.round(value * (rule.tempMult || 1)));
-  if (type === 'shield') value = Math.max(1, Math.round(value * (rule.shieldMult || 1)));
+  let value = tempAppliedValue(def);
   if (type === 'damage') {
     const target = getAliveEnemies()[0];
     if (target) dealDamageToEnemy(target, value, false);
@@ -1132,7 +1142,6 @@ function applyTemporaryCard(def) {
       alive.slice().sort((a, b) => b.xPos - a.xPos)[0];
     if (target) dealDamageToEnemy(target, value, false, 0, 0, true);
   } else if (type === 'heal') {
-    if (hasRelic('souljar')) value = Math.round(value * 1.5);
     const healed = Math.min(value, state.stats.maxHp - state.hp);
     state.hp += healed;
     spawnFloater(pos.x, pos.y - 84, `♥ +${Math.round(healed)}`, '#5df0a0', 17, true, 'heal');
@@ -3603,7 +3612,7 @@ function renderPrep() {
 
     `<span class="sum-chip">${st.atk} <strong>${s.atk}</strong></span>` +
 
-    `<span class="sum-chip">${st.aspd} <strong>+${Math.round((s.aspd / 0.72 - 1) * 100)}%</strong></span>` +
+    `<span class="sum-chip">${st.aspd} <strong>+${Math.round((s.aspd - 1) * 100)}%</strong></span>` +
 
     `<span class="sum-chip">${st.def} <strong>${s.def}</strong></span>` ;
 
@@ -3998,7 +4007,7 @@ function showEndScreen(won) {
 
     `<div class="end-stat"><div class="k">${eg.atk}</div><div class="v">+${g.atk}</div></div>` +
 
-    `<div class="end-stat"><div class="k">${eg.aspd}</div><div class="v">+${Math.round(g.aspd / 0.72 * 100)}%</div></div>` +
+    `<div class="end-stat"><div class="k">${eg.aspd}</div><div class="v">+${Math.round(g.aspd * 100)}%</div></div>` +
 
     `<div class="end-stat"><div class="k">${eg.def}</div><div class="v">+${g.def}</div></div>` +
 

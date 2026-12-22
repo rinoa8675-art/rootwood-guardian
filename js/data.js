@@ -147,23 +147,24 @@ const HAND_SIZE = 6; // fixed 6 hand slots; dock height never changes with hand 
 // - enemyHp/AtkScale: per-stage enemy growth (stage index 0-based).
 // - enrage: after enrageStartSec, enemy attack grows enragePerSec each second
 //   (capped at enrageCap) so stalling a battle is punished, not rewarded.
-// - growthFullCards/growthLateMult: permanent stat gains from cards are full
-//   for the first growthFullCards plays of a battle, then scaled by
-//   growthLateMult. A slow defensive deck therefore cannot out-grow a fast
-//   deck just by dragging the same battle out longer.
+// - Permanent cards always apply exactly the value printed on the card.
+//   (Previously gains after the 5th permanent card of a battle were cut to
+//   35% without changing the card text: iron showed def +3 but gave +1.
+//   Removed 2026-12-22; enemyHp/AtkScale were raised to keep the clear
+//   rate: good-deck ~7.6%, random-reward ~1.4% in 500 seeded sim runs.)
 const BALANCE = {
   kiRegen: 10, // ki scale x10: draw costs 10 ki, a normal card 20
   startKi: 30,
   maxKi: 100,
-  enemyHpScale: 0.80,
-  enemyAtkScale: 0.12,
+  enemyHpScale: 1.40,
+  enemyAtkScale: 0.24,
   bossAtkScale: 0.05,
   bossHpScale: 0.08,
   enrageStartSec: 16,
   enragePerSec: 0.02,
   enrageCap: 1.2,
   growthFullCards: 5,
-  growthLateMult: 0.35,
+  growthLateMult: 1, // displayed permanent value is always applied in full (2026-12-22 fix); enemy scales above compensate
   // Card refill costs ki, never stones. Ki regen (0.9/s) is what stops
   // infinite cycling: draw (1) + play (usually 2) = ~3s per card.
   kiDrawCost: 10,
