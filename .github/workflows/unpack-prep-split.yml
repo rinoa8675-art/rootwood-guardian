@@ -1,0 +1,29 @@
+name: unpack-prep-split
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack fix zip over repo root
+        run: |
+          set -euo pipefail
+          ZIP="_upload/rootwood-guardian-prep-split-fix.zip"
+          test -f "$ZIP"
+          rm -rf /tmp/unpack
+          mkdir -p /tmp/unpack
+          unzip -q "$ZIP" -d /tmp/unpack
+          SRC=/tmp/unpack
+          if [ -d "$SRC/rootwood-guardian" ]; then SRC="$SRC/rootwood-guardian"; fi
+          echo "Source: $SRC"
+          find "$SRC" -maxdepth 2 | head -n 100
+          cp -a "$SRC"/. ./
+          rm -rf _upload
+          rm -f .github/workflows/unpack-prep-split.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo "No changes"; else git commit -m "Apply prep-split fix v=20261222-prep-split"; git push; fi
